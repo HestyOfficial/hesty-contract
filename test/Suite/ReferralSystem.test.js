@@ -196,7 +196,7 @@ describe("ReferralSystem", function () {
       const before = await ctx.eurc.balanceOf(ctx.investor1.address);
       await ctx.referral.connect(ctx.investor1).claimPropertyRewards(ctx.investor1.address, 0);
       const after = await ctx.eurc.balanceOf(ctx.investor1.address);
-      expect(after.sub(before)).to.equal(2_000);
+      expect(after - before).to.equal(2_000);
     });
 
     it("zeroes out rewards after claim", async function () {
@@ -252,7 +252,7 @@ describe("ReferralSystem", function () {
       const before = await ctx.eurc.balanceOf(ctx.investor1.address);
       await ctx.referral.connect(ctx.investor1).claimGlobalRewards(ctx.investor1.address);
       const after = await ctx.eurc.balanceOf(ctx.investor1.address);
-      expect(after.sub(before)).to.equal(3_000);
+      expect(after - before).to.equal(3_000);
     });
 
     it("zeroes out globalRewards after claim", async function () {
@@ -320,7 +320,7 @@ describe("ReferralSystem", function () {
     it("admin can update the reward token", async function () {
       const MockERC20 = await ethers.getContractFactory("MockERC20");
       const tok2 = await MockERC20.deploy("T2", "T2");
-      await tok2.deployed();
+      await tok2.waitForDeployment();
       await expect(ctx.referral.connect(ctx.owner).setRewardToken(tok2.address))
         .to.emit(ctx.referral, "NewRewardToken").withArgs(tok2.address);
       expect(await ctx.referral.rewardToken()).to.equal(tok2.address);
@@ -328,7 +328,7 @@ describe("ReferralSystem", function () {
 
     it("setRewardToken reverts for zero address", async function () {
       await expect(
-        ctx.referral.connect(ctx.owner).setRewardToken(ethers.constants.AddressZero)
+        ctx.referral.connect(ctx.owner).setRewardToken(ethers.ZeroAddress)
       ).to.be.revertedWith("Not null");
     });
 
@@ -341,21 +341,21 @@ describe("ReferralSystem", function () {
     it("admin can update hestyAccessControl", async function () {
       const HestyAC = await ethers.getContractFactory("HestyAccessControl");
       const newAC = await HestyAC.deploy();
-      await newAC.deployed();
+      await newAC.waitForDeployment();
       await expect(ctx.referral.connect(ctx.owner).setHestyAccessControlCtr(newAC.address))
         .to.emit(ctx.referral, "NewHestyAccessControl").withArgs(newAC.address);
     });
 
     it("setHestyAccessControlCtr reverts for zero address", async function () {
       await expect(
-        ctx.referral.connect(ctx.owner).setHestyAccessControlCtr(ethers.constants.AddressZero)
+        ctx.referral.connect(ctx.owner).setHestyAccessControlCtr(ethers.ZeroAddress)
       ).to.be.revertedWith("Not null");
     });
 
     it("admin can update tokenFactory in ReferralSystem", async function () {
       const TF = await ethers.getContractFactory("TokenFactory");
       const newTF = await TF.deploy(300, ctx.treasury.address, 1, ctx.hestyAC.address);
-      await newTF.deployed();
+      await newTF.waitForDeployment();
       await expect(ctx.referral.connect(ctx.owner).setNewTokenFactory(newTF.address))
         .to.emit(ctx.referral, "NewTokenFactory").withArgs(newTF.address);
       // old tokenFactory should be de-approved, new one approved
@@ -365,7 +365,7 @@ describe("ReferralSystem", function () {
 
     it("setNewTokenFactory reverts for zero address", async function () {
       await expect(
-        ctx.referral.connect(ctx.owner).setNewTokenFactory(ethers.constants.AddressZero)
+        ctx.referral.connect(ctx.owner).setNewTokenFactory(ethers.ZeroAddress)
       ).to.be.revertedWith("Not null");
     });
   });

@@ -29,7 +29,7 @@ describe("HestyRouter", function () {
 
     it("pendingHestyAccessControl is zero initially", async function () {
       expect(await ctx.router.pendingHestyAccessControl()).to.equal(
-        ethers.constants.AddressZero
+        ethers.ZeroAddress
       );
     });
   });
@@ -77,6 +77,8 @@ describe("HestyRouter", function () {
       await approveProperty(ctx, 0);
       await fundAndBuy(ctx, ctx.investor1, 0, 5);
       await completeRaise(ctx, 0);
+      // All buyers must claim their tokens before revenue can be distributed
+      await ctx.tokenFactory.getInvestmentTokens(ctx.investor1.address, 0);
     });
 
     it("admin can distribute revenue held by the router", async function () {
@@ -104,7 +106,7 @@ describe("HestyRouter", function () {
     beforeEach(async function () {
       const HestyAccessControl = await ethers.getContractFactory("HestyAccessControl");
       newHestyAC = await HestyAccessControl.connect(ctx.owner).deploy();
-      await newHestyAC.deployed();
+      await newHestyAC.waitForDeployment();
     });
 
     it("admin can propose a new HestyAccessControl", async function () {
@@ -125,7 +127,7 @@ describe("HestyRouter", function () {
 
     it("reverts proposal with zero address", async function () {
       await expect(
-        ctx.router.connect(ctx.owner).proposeNewAccessControl(ethers.constants.AddressZero)
+        ctx.router.connect(ctx.owner).proposeNewAccessControl(ethers.ZeroAddress)
       ).to.be.revertedWith("Not null");
     });
 
@@ -135,7 +137,7 @@ describe("HestyRouter", function () {
       await newHestyAC.connect(ctx.owner).confirmAccessControlAdmin(ctx.router.address);
       expect(await ctx.router.hestyAccessControl()).to.equal(newHestyAC.address);
       expect(await ctx.router.pendingHestyAccessControl()).to.equal(
-        ethers.constants.AddressZero
+        ethers.ZeroAddress
       );
     });
 
@@ -161,7 +163,7 @@ describe("HestyRouter", function () {
       const newTF = await TF.connect(ctx.owner).deploy(
         300, ctx.treasury.address, 1, ctx.hestyAC.address
       );
-      await newTF.deployed();
+      await newTF.waitForDeployment();
       await expect(ctx.router.connect(ctx.owner).setNewTokenFactory(newTF.address))
         .to.emit(ctx.router, "NewTokenFactory").withArgs(newTF.address);
       expect(await ctx.router.tokenFactory()).to.equal(newTF.address);
@@ -175,7 +177,7 @@ describe("HestyRouter", function () {
 
     it("reverts for zero address", async function () {
       await expect(
-        ctx.router.connect(ctx.owner).setNewTokenFactory(ethers.constants.AddressZero)
+        ctx.router.connect(ctx.owner).setNewTokenFactory(ethers.ZeroAddress)
       ).to.be.revertedWith("Not null");
     });
   });

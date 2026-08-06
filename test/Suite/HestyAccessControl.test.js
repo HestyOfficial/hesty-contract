@@ -14,7 +14,7 @@ describe("HestyAccessControl", function () {
 
     const HestyAccessControl = await ethers.getContractFactory("HestyAccessControl");
     hestyAC = await HestyAccessControl.connect(owner).deploy();
-    await hestyAC.deployed();
+    await hestyAC.waitForDeployment();
 
     await hestyAC.grantRole(await hestyAC.KYC_MANAGER(),       kycManager.address);
     await hestyAC.grantRole(await hestyAC.FUNDS_MANAGER(),     fundsManager.address);
@@ -27,25 +27,25 @@ describe("HestyAccessControl", function () {
   describe("Role constants", function () {
     it("BLACKLIST_MANAGER matches expected hash", async function () {
       expect(await hestyAC.BLACKLIST_MANAGER()).to.equal(
-        ethers.utils.keccak256(ethers.utils.toUtf8Bytes("BLACKLIST_MANAGER"))
+        ethers.keccak256(ethers.toUtf8Bytes("BLACKLIST_MANAGER"))
       );
     });
 
     it("FUNDS_MANAGER matches expected hash", async function () {
       expect(await hestyAC.FUNDS_MANAGER()).to.equal(
-        ethers.utils.keccak256(ethers.utils.toUtf8Bytes("FUNDS_MANAGER"))
+        ethers.keccak256(ethers.toUtf8Bytes("FUNDS_MANAGER"))
       );
     });
 
     it("KYC_MANAGER matches expected hash", async function () {
       expect(await hestyAC.KYC_MANAGER()).to.equal(
-        ethers.utils.keccak256(ethers.utils.toUtf8Bytes("KYC_MANAGER"))
+        ethers.keccak256(ethers.toUtf8Bytes("KYC_MANAGER"))
       );
     });
 
     it("PAUSER_MANAGER matches expected hash", async function () {
       expect(await hestyAC.PAUSER_MANAGER()).to.equal(
-        ethers.utils.keccak256(ethers.utils.toUtf8Bytes("PAUSER_MANAGER"))
+        ethers.keccak256(ethers.toUtf8Bytes("PAUSER_MANAGER"))
       );
     });
   });
@@ -60,7 +60,7 @@ describe("HestyAccessControl", function () {
 
     it("initialSponsorAmount is 0.00025 ether", async function () {
       expect(await hestyAC.initialSponsorAmount()).to.equal(
-        ethers.utils.parseEther("0.00025")
+        ethers.parseEther("0.00025")
       );
     });
 
@@ -153,8 +153,8 @@ describe("HestyAccessControl", function () {
       // Zero out user's ETH balance
       await ethers.provider.send("hardhat_setBalance", [user.address, "0x0"]);
       // Fund the HestyAccessControl contract so it can pay
-      const sponsorAmount = ethers.utils.parseEther("0.00025");
-      await owner.sendTransaction({ to: hestyAC.address, value: sponsorAmount.mul(2) });
+      const sponsorAmount = ethers.parseEther("0.00025");
+      await owner.sendTransaction({ to: hestyAC.address, value: sponsorAmount * 2n });
 
       await hestyAC.connect(kycManager).approveUserKYC(user.address);
 
@@ -164,7 +164,7 @@ describe("HestyAccessControl", function () {
       // Restore default balance so signer is usable in subsequent test files
       await ethers.provider.send("hardhat_setBalance", [
         user.address,
-        ethers.utils.parseEther("10000").toHexString(),
+        ethers.toBeHex(ethers.parseEther("10000")),
       ]);
     });
 
@@ -182,7 +182,7 @@ describe("HestyAccessControl", function () {
       // Restore default balance so signer is usable in subsequent test files
       await ethers.provider.send("hardhat_setBalance", [
         user.address,
-        ethers.utils.parseEther("10000").toHexString(),
+        ethers.toBeHex(ethers.parseEther("10000")),
       ]);
     });
   });
@@ -281,9 +281,9 @@ describe("HestyAccessControl", function () {
 
   describe("setSponsorAmount", function () {
     it("admin can update the sponsor amount", async function () {
-      await hestyAC.connect(owner).setSponsorAmount(ethers.utils.parseEther("0.001"));
+      await hestyAC.connect(owner).setSponsorAmount(ethers.parseEther("0.001"));
       expect(await hestyAC.initialSponsorAmount()).to.equal(
-        ethers.utils.parseEther("0.001")
+        ethers.parseEther("0.001")
       );
     });
 
@@ -303,7 +303,7 @@ describe("HestyAccessControl", function () {
 
   describe("ETH receive", function () {
     it("accepts ETH deposits for sponsoring pool", async function () {
-      const amount = ethers.utils.parseEther("1");
+      const amount = ethers.parseEther("1");
       await owner.sendTransaction({ to: hestyAC.address, value: amount });
       expect(await ethers.provider.getBalance(hestyAC.address)).to.equal(amount);
     });

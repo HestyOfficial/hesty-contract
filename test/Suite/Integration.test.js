@@ -45,8 +45,8 @@ describe("Integration: Full On-chain Investment Lifecycle", function () {
   it("investors claim property tokens after raise", async function () {
     await ctx.tokenFactory.getInvestmentTokens(ctx.investor1.address, propId);
     await ctx.tokenFactory.getInvestmentTokens(ctx.investor2.address, propId);
-    expect(await pt.balanceOf(ctx.investor1.address)).to.equal(ethers.utils.parseEther("5"));
-    expect(await pt.balanceOf(ctx.investor2.address)).to.equal(ethers.utils.parseEther("5"));
+    expect(await pt.balanceOf(ctx.investor1.address)).to.equal(ethers.parseEther("5"));
+    expect(await pt.balanceOf(ctx.investor2.address)).to.equal(ethers.parseEther("5"));
   });
 
   it("revenue distributor pushes dividends to PropertyToken", async function () {
@@ -63,12 +63,12 @@ describe("Integration: Full On-chain Investment Lifecycle", function () {
     const b1Before = await ctx.eurc.balanceOf(ctx.investor1.address);
     await ctx.tokenFactory.connect(ctx.owner).claimInvestmentReturns(ctx.investor1.address, propId);
     const b1After  = await ctx.eurc.balanceOf(ctx.investor1.address);
-    const earned1  = b1After.sub(b1Before).toNumber();
+    const earned1  = Number(b1After - b1Before);
 
     const b2Before = await ctx.eurc.balanceOf(ctx.investor2.address);
     await ctx.tokenFactory.connect(ctx.owner).claimInvestmentReturns(ctx.investor2.address, propId);
     const b2After  = await ctx.eurc.balanceOf(ctx.investor2.address);
-    const earned2  = b2After.sub(b2Before).toNumber();
+    const earned2  = Number(b2After - b2Before);
 
     const distributed = 100_000; // from previous test
     // Both investors hold 5/1000 = 0.5 % — equal shares, equal dividends (±1 rounding)
@@ -97,9 +97,9 @@ describe("Integration: Failed Raise – Fund Recovery", function () {
     const cost = 2 * PROP.tokenPrice;
     const fee  = Math.floor(cost * PLATFORM_FEE_BP / 10_000);
     await ctx.eurc.connect(ctx.owner).mint(ctx.investor1.address, (cost + fee) * 2);
-    await ctx.eurc.connect(ctx.investor1).approve(ctx.tokenFactory.address, ethers.constants.MaxUint256);
+    await ctx.eurc.connect(ctx.investor1).approve(ctx.tokenFactory.address, ethers.MaxUint256);
     await ctx.tokenFactory.connect(ctx.investor1).buyTokens(
-      ctx.investor1.address, propId, 2, ethers.constants.AddressZero
+      ctx.investor1.address, propId, 2, ethers.ZeroAddress
     );
   });
 
@@ -127,7 +127,7 @@ describe("Integration: Failed Raise – Fund Recovery", function () {
     await ctx.tokenFactory.recoverFundsInvested(ctx.investor1.address, propId);
     const after  = await ctx.eurc.balanceOf(ctx.investor1.address);
 
-    expect(after.sub(before)).to.equal(expected);
+    expect(Number(after - before)).to.equal(expected);
   });
 
   it("cannot recover twice (accounting zeroed after first recovery)", async function () {
@@ -162,7 +162,7 @@ describe("Integration: Admin Cancel – Fund Recovery", function () {
     await ctx.tokenFactory.recoverFundsInvested(ctx.investor1.address, propId);
     const after  = await ctx.eurc.balanceOf(ctx.investor1.address);
 
-    expect(after.sub(before)).to.equal(invested.add(fee));
+    expect(after - before).to.equal(invested + fee);
   });
 
   it("cannot approve a canceled property", async function () {
@@ -212,7 +212,7 @@ describe("Integration: Off-chain Investment via HestyRouter", function () {
   it("investor can claim property tokens after raise completes", async function () {
     const pt = await getPropertyToken(ctx, propId);
     await ctx.tokenFactory.getInvestmentTokens(ctx.investor1.address, propId);
-    expect(await pt.balanceOf(ctx.investor1.address)).to.equal(ethers.utils.parseEther("5"));
+    expect(await pt.balanceOf(ctx.investor1.address)).to.equal(ethers.parseEther("5"));
   });
 
   it("admin can distribute revenue via router (adminDistribution)", async function () {
@@ -237,14 +237,14 @@ describe("Integration: Global Pause Enforcement", function () {
     await approveProperty(ctx, propId);
     await kycApprove(ctx, ctx.investor1);
     await ctx.eurc.connect(ctx.owner).mint(ctx.investor1.address, 100_000);
-    await ctx.eurc.connect(ctx.investor1).approve(ctx.tokenFactory.address, ethers.constants.MaxUint256);
+    await ctx.eurc.connect(ctx.investor1).approve(ctx.tokenFactory.address, ethers.MaxUint256);
   });
 
   it("buyTokens reverts when system is globally paused", async function () {
     await ctx.hestyAC.connect(ctx.pauserManager).pause();
     await expect(
       ctx.tokenFactory.connect(ctx.investor1).buyTokens(
-        ctx.investor1.address, propId, 2, ethers.constants.AddressZero
+        ctx.investor1.address, propId, 2, ethers.ZeroAddress
       )
     ).to.be.revertedWith("All Hesty Paused");
   });
@@ -253,7 +253,7 @@ describe("Integration: Global Pause Enforcement", function () {
     await ctx.hestyAC.connect(ctx.pauserManager).pause();
     await ctx.hestyAC.connect(ctx.pauserManager).unpause();
     await ctx.tokenFactory.connect(ctx.investor1).buyTokens(
-      ctx.investor1.address, propId, 2, ethers.constants.AddressZero
+      ctx.investor1.address, propId, 2, ethers.ZeroAddress
     );
     expect(await ctx.tokenFactory.rightForTokens(ctx.investor1.address, propId)).to.equal(2);
   });
@@ -283,14 +283,14 @@ describe("Integration: Blacklist Enforcement", function () {
     await approveProperty(ctx, propId);
     await kycApprove(ctx, ctx.investor1);
     await ctx.eurc.connect(ctx.owner).mint(ctx.investor1.address, 100_000);
-    await ctx.eurc.connect(ctx.investor1).approve(ctx.tokenFactory.address, ethers.constants.MaxUint256);
+    await ctx.eurc.connect(ctx.investor1).approve(ctx.tokenFactory.address, ethers.MaxUint256);
   });
 
   it("blacklisted investor cannot call buyTokens", async function () {
     await ctx.hestyAC.connect(ctx.blacklistManager).blacklistUser(ctx.investor1.address);
     await expect(
       ctx.tokenFactory.connect(ctx.investor1).buyTokens(
-        ctx.investor1.address, propId, 2, ethers.constants.AddressZero
+        ctx.investor1.address, propId, 2, ethers.ZeroAddress
       )
     ).to.be.revertedWith("Blacklisted");
   });
@@ -299,7 +299,7 @@ describe("Integration: Blacklist Enforcement", function () {
     await ctx.hestyAC.connect(ctx.blacklistManager).blacklistUser(ctx.investor1.address);
     await ctx.hestyAC.connect(ctx.blacklistManager).unBlacklistUser(ctx.investor1.address);
     await ctx.tokenFactory.connect(ctx.investor1).buyTokens(
-      ctx.investor1.address, propId, 2, ethers.constants.AddressZero
+      ctx.investor1.address, propId, 2, ethers.ZeroAddress
     );
     expect(await ctx.tokenFactory.rightForTokens(ctx.investor1.address, propId)).to.equal(2);
   });
@@ -314,7 +314,7 @@ describe("Integration: Blacklist Enforcement", function () {
 
     const pt = await getPropertyToken(ctx, propId);
     await expect(
-      pt.connect(ctx.investor1).transfer(ctx.investor2.address, ethers.utils.parseEther("1"))
+      pt.connect(ctx.investor1).transfer(ctx.investor2.address, ethers.parseEther("1"))
     ).to.be.revertedWith("Blacklisted");
   });
 });
@@ -336,15 +336,15 @@ describe("Integration: Extend Raise then complete it", function () {
 
   it("admin can extend deadline by up to 15 days", async function () {
     const prop       = await ctx.tokenFactory.property(propId);
-    const extended   = prop.raiseDeadline.toNumber() + 10 * ONE_DAY;
+    const extended   = Number(prop.raiseDeadline) + 10 * ONE_DAY;
     await ctx.tokenFactory.connect(ctx.owner).extendRaiseForProperty(propId, extended);
     const propAfter  = await ctx.tokenFactory.property(propId);
-    expect(propAfter.raiseDeadline).to.equal(extended);
+    expect(Number(propAfter.raiseDeadline)).to.equal(extended);
   });
 
   it("investment succeeds in the extended window", async function () {
     const prop     = await ctx.tokenFactory.property(propId);
-    const extended = prop.raiseDeadline.toNumber() + 10 * ONE_DAY;
+    const extended = Number(prop.raiseDeadline) + 10 * ONE_DAY;
     await ctx.tokenFactory.connect(ctx.owner).extendRaiseForProperty(propId, extended);
 
     // Advance to just before the extended deadline
@@ -390,8 +390,8 @@ describe("Integration: Multi-investor Revenue Fairness", function () {
     await pt.connect(ctx.owner).claimDividensExternal(ctx.investor1.address);
     await pt.connect(ctx.owner).claimDividensExternal(ctx.investor2.address);
 
-    const earned1 = (await ctx.eurc.balanceOf(ctx.investor1.address)).sub(b1b).toNumber();
-    const earned2 = (await ctx.eurc.balanceOf(ctx.investor2.address)).sub(b2b).toNumber();
+    const earned1 = Number((await ctx.eurc.balanceOf(ctx.investor1.address)) - b1b);
+    const earned2 = Number((await ctx.eurc.balanceOf(ctx.investor2.address)) - b2b);
 
     // investor1 holds 10/1000 = 1%, investor2 holds 5/1000 = 0.5%
     expect(earned1).to.be.closeTo(earned2 * 2, 2); // ratio 2:1 within rounding
@@ -416,8 +416,8 @@ describe("Integration: Multi-investor Revenue Fairness", function () {
     await pt.connect(ctx.owner).claimDividensExternal(ctx.investor1.address);
     await pt.connect(ctx.owner).claimDividensExternal(ctx.investor2.address);
 
-    const earned1 = (await ctx.eurc.balanceOf(ctx.investor1.address)).sub(b1b).toNumber();
-    const earned2 = (await ctx.eurc.balanceOf(ctx.investor2.address)).sub(b2b).toNumber();
+    const earned1 = Number((await ctx.eurc.balanceOf(ctx.investor1.address)) - b1b);
+    const earned2 = Number((await ctx.eurc.balanceOf(ctx.investor2.address)) - b2b);
     const total   = earned1 + earned2;
     const expected = Math.floor(rev * 15 / 1000); // 15 tokens of 1000
     expect(total).to.be.closeTo(expected, 5);

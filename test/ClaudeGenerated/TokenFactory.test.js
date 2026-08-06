@@ -16,10 +16,10 @@ describe("Token Factory - Comprehensive Tests", function () {
   async function createProperty() {
     await tokenFactory
       .connect(propertyManager)
-      .createProperty(1000000, 1000, 4, 10000000, token.address, token.address, "token", "TKN", hestyAccessControlCtr.address);
+      .createProperty(1000000, 1000000, 1000, 4, 10000000, token.address, token.address, "token", "TKN", hestyAccessControlCtr.address);
   }
 
-  async function setupBuyerAndBuy(buyer, amount, referralAddr = ethers.constants.AddressZero) {
+  async function setupBuyerAndBuy(buyer, amount, referralAddr = ethers.ZeroAddress) {
     await hestyAccessControlCtr.connect(addr2).approveUserKYC(buyer.address);
     await token.mint(buyer.address, 100000);
     await token.connect(buyer).approve(tokenFactory.address, 100000);
@@ -33,23 +33,23 @@ describe("Token Factory - Comprehensive Tests", function () {
 
     const HestyAccessControl = await ethers.getContractFactory("HestyAccessControl");
     hestyAccessControlCtr = await HestyAccessControl.connect(owner).deploy();
-    await hestyAccessControlCtr.deployed();
+    await hestyAccessControlCtr.waitForDeployment();
 
     const TokenFactory = await ethers.getContractFactory("TokenFactory");
     tokenFactory = await TokenFactory.connect(owner).deploy(300, 100, owner.address, 1, hestyAccessControlCtr.address);
-    await tokenFactory.deployed();
+    await tokenFactory.waitForDeployment();
 
     const Token = await ethers.getContractFactory("MockERC20");
     token = await Token.connect(owner).deploy("name", "symbol");
-    await token.deployed();
+    await token.waitForDeployment();
 
     const Referral = await ethers.getContractFactory("ReferralSystem");
     referral = await Referral.connect(owner).deploy(token.address, hestyAccessControlCtr.address, tokenFactory.address);
-    await referral.deployed();
+    await referral.waitForDeployment();
 
     const Issuance = await ethers.getContractFactory("HestyAssetIssuance");
     issuance = await Issuance.connect(owner).deploy(tokenFactory.address);
-    await issuance.deployed();
+    await issuance.waitForDeployment();
 
     // Grant KYC Manager role to addr2
     await hestyAccessControlCtr.grantRole(
@@ -113,7 +113,7 @@ describe("Token Factory - Comprehensive Tests", function () {
     });
 
     it("referralSystemCtr is zero before initialization", async function () {
-      expect(await tokenFactory.referralSystemCtr()).to.equal(ethers.constants.AddressZero);
+      expect(await tokenFactory.referralSystemCtr()).to.equal(ethers.ZeroAddress);
     });
 
     it("referralSystemCtr is set after initialization", async function () {
@@ -170,7 +170,7 @@ describe("Token Factory - Comprehensive Tests", function () {
       await hestyAccessControlCtr.connect(addr2).approveUserKYC(propertyManager.address);
       await expect(
         tokenFactory.connect(propertyManager).createProperty(
-          1000000, 1000, 4, 10000000, token.address, token.address, "token", "TKN", hestyAccessControlCtr.address
+          1000000, 1000000, 1000, 4, 10000000, token.address, token.address, "token", "TKN", hestyAccessControlCtr.address
         )
       ).to.be.reverted;
     });
@@ -191,7 +191,7 @@ describe("Token Factory - Comprehensive Tests", function () {
     it("Non-KYC user cannot create property", async function () {
       await expect(
         tokenFactory.connect(addr1).createProperty(
-          1000000, 1000, 4, 10000000, token.address, token.address, "token", "TKN", hestyAccessControlCtr.address
+          1000000, 1000000, 1000, 4, 10000000, token.address, token.address, "token", "TKN", hestyAccessControlCtr.address
         )
       ).to.be.reverted;
     });
@@ -231,7 +231,7 @@ describe("Token Factory - Comprehensive Tests", function () {
       await token.mint(addr1.address, 100000);
       await token.connect(addr1).approve(tokenFactory.address, 100000);
       await expect(
-        tokenFactory.buyTokens(addr1.address, 0, 2, ethers.constants.AddressZero)
+        tokenFactory.buyTokens(addr1.address, 0, 2, ethers.ZeroAddress)
       ).to.be.reverted;
     });
 
@@ -240,7 +240,7 @@ describe("Token Factory - Comprehensive Tests", function () {
       await token.mint(owner.address, 100000);
       await token.connect(owner).approve(tokenFactory.address, 100000);
       await expect(
-        tokenFactory.buyTokens(owner.address, 0, 0, ethers.constants.AddressZero)
+        tokenFactory.buyTokens(owner.address, 0, 0, ethers.ZeroAddress)
       ).to.be.reverted;
     });
 
@@ -249,7 +249,7 @@ describe("Token Factory - Comprehensive Tests", function () {
       await token.mint(owner.address, 100000);
       // No approve call
       await expect(
-        tokenFactory.buyTokens(owner.address, 0, 2, ethers.constants.AddressZero)
+        tokenFactory.buyTokens(owner.address, 0, 2, ethers.ZeroAddress)
       ).to.be.reverted;
     });
 
@@ -391,7 +391,7 @@ describe("Token Factory - Comprehensive Tests", function () {
     });
 
     it("setTreasury - zero address reverts", async function () {
-      await expect(tokenFactory.setTreasury(ethers.constants.AddressZero)).to.be.revertedWith("Not allowed");
+      await expect(tokenFactory.setTreasury(ethers.ZeroAddress)).to.be.revertedWith("Not allowed");
     });
 
     it("setTreasury - non-admin reverts", async function () {
@@ -410,40 +410,40 @@ describe("Token Factory - Comprehensive Tests", function () {
     });
 
     it("setReferralContract - zero address reverts", async function () {
-      await expect(tokenFactory.setReferralContract(ethers.constants.AddressZero)).to.be.revertedWith("Not allowed");
+      await expect(tokenFactory.setReferralContract(ethers.ZeroAddress)).to.be.revertedWith("Not allowed");
     });
 
     it("setReferralContract - non-admin reverts", async function () {
       const Referral2 = await ethers.getContractFactory("ReferralSystem");
       const referral2 = await Referral2.connect(owner).deploy(token.address, hestyAccessControlCtr.address, tokenFactory.address);
-      await referral2.deployed();
+      await referral2.waitForDeployment();
       await expect(tokenFactory.connect(addr4).setReferralContract(referral2.address)).to.be.revertedWith("Not Admin Manager");
     });
 
     it("setReferralContract - emits NewReferralSystemCtr event", async function () {
       const Referral2 = await ethers.getContractFactory("ReferralSystem");
       const referral2 = await Referral2.connect(owner).deploy(token.address, hestyAccessControlCtr.address, tokenFactory.address);
-      await referral2.deployed();
+      await referral2.waitForDeployment();
       await expect(tokenFactory.setReferralContract(referral2.address))
         .to.emit(tokenFactory, "NewReferralSystemCtr")
         .withArgs(referral2.address);
     });
 
     it("setIssuanceContract - zero address reverts", async function () {
-      await expect(tokenFactory.setIssuanceContract(ethers.constants.AddressZero)).to.be.revertedWith("Not allowed");
+      await expect(tokenFactory.setIssuanceContract(ethers.ZeroAddress)).to.be.revertedWith("Not allowed");
     });
 
     it("setIssuanceContract - non-admin reverts", async function () {
       const Issuance2 = await ethers.getContractFactory("HestyAssetIssuance");
       const issuance2 = await Issuance2.connect(owner).deploy(tokenFactory.address);
-      await issuance2.deployed();
+      await issuance2.waitForDeployment();
       await expect(tokenFactory.connect(addr4).setIssuanceContract(issuance2.address)).to.be.revertedWith("Not Admin Manager");
     });
 
     it("setIssuanceContract - emits NewIssuanceContract event", async function () {
       const Issuance2 = await ethers.getContractFactory("HestyAssetIssuance");
       const issuance2 = await Issuance2.connect(owner).deploy(tokenFactory.address);
-      await issuance2.deployed();
+      await issuance2.waitForDeployment();
       await expect(tokenFactory.setIssuanceContract(issuance2.address))
         .to.emit(tokenFactory, "NewIssuanceContract")
         .withArgs(issuance2.address);
@@ -460,7 +460,7 @@ describe("Token Factory - Comprehensive Tests", function () {
       await token.mint(addr5.address, 100000);
       await token.connect(addr5).approve(tokenFactory.address, 100000);
       await expect(
-        tokenFactory.buyTokens(addr5.address, 0, 2, ethers.constants.AddressZero)
+        tokenFactory.buyTokens(addr5.address, 0, 2, ethers.ZeroAddress)
       ).to.be.reverted;
     });
 

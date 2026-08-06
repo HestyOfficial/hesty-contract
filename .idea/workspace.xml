@@ -5,14 +5,37 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="06f565da-713b-4260-86d1-d7cb322b4423" name="Default Changelist" comment="">
-      <change afterPath="$PROJECT_DIR$/test/Suite/HestyAccessControl.test.js" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/test/Suite/HestyRouter.test.js" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/test/Suite/Integration.test.js" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/test/Suite/PropertyToken.test.js" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/test/Suite/ReferralSystem.test.js" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/test/Suite/TokenFactory.test.js" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/test/Suite/helpers.js" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/test/Security/Vuln1_BlacklistBypass.test.js" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/test/Security/Vuln2_CapBypass.test.js" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/test/Security/Vuln3_DividendLoss.test.js" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/test/Security/Vuln4_ReferralUncollateralized.test.js" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/test/Security/Vuln5_AdminBuyPostCompletion.test.js" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/contracts/PropertyToken.sol" beforeDir="false" afterPath="$PROJECT_DIR$/contracts/PropertyToken.sol" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/contracts/TokenFactory.sol" beforeDir="false" afterPath="$PROJECT_DIR$/contracts/TokenFactory.sol" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/data/abi/contracts/TokenFactory.sol/TokenFactory.json" beforeDir="false" afterPath="$PROJECT_DIR$/data/abi/contracts/TokenFactory.sol/TokenFactory.json" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/hardhat.config.js" beforeDir="false" afterPath="$PROJECT_DIR$/hardhat.config.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/package-lock.json" beforeDir="false" afterPath="$PROJECT_DIR$/package-lock.json" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/package.json" beforeDir="false" afterPath="$PROJECT_DIR$/package.json" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/scripts/approveProperty.js" beforeDir="false" afterPath="$PROJECT_DIR$/scripts/approveProperty.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/scripts/completeRaise.js" beforeDir="false" afterPath="$PROJECT_DIR$/scripts/completeRaise.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/scripts/deploy.js" beforeDir="false" afterPath="$PROJECT_DIR$/scripts/deploy.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/scripts/productionDeploy.js" beforeDir="false" afterPath="$PROJECT_DIR$/scripts/productionDeploy.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/test/ClaudeGenerated/TokenFactory.test.js" beforeDir="false" afterPath="$PROJECT_DIR$/test/ClaudeGenerated/TokenFactory.test.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/test/Integration/Flow1.test.js" beforeDir="false" afterPath="$PROJECT_DIR$/test/Integration/Flow1.test.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/test/Suite/HestyAccessControl.test.js" beforeDir="false" afterPath="$PROJECT_DIR$/test/Suite/HestyAccessControl.test.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/test/Suite/HestyRouter.test.js" beforeDir="false" afterPath="$PROJECT_DIR$/test/Suite/HestyRouter.test.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/test/Suite/Integration.test.js" beforeDir="false" afterPath="$PROJECT_DIR$/test/Suite/Integration.test.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/test/Suite/PropertyToken.test.js" beforeDir="false" afterPath="$PROJECT_DIR$/test/Suite/PropertyToken.test.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/test/Suite/ReferralSystem.test.js" beforeDir="false" afterPath="$PROJECT_DIR$/test/Suite/ReferralSystem.test.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/test/Suite/TokenFactory.test.js" beforeDir="false" afterPath="$PROJECT_DIR$/test/Suite/TokenFactory.test.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/test/Suite/helpers.js" beforeDir="false" afterPath="$PROJECT_DIR$/test/Suite/helpers.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/test/Unit/HestyAccessControl.test.js" beforeDir="false" afterPath="$PROJECT_DIR$/test/Unit/HestyAccessControl.test.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/test/Unit/HestyRouter.test.js" beforeDir="false" afterPath="$PROJECT_DIR$/test/Unit/HestyRouter.test.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/test/Unit/PropertyToken.test.js" beforeDir="false" afterPath="$PROJECT_DIR$/test/Unit/PropertyToken.test.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/test/Unit/RecoverUserFundsOnCancel.js" beforeDir="false" afterPath="$PROJECT_DIR$/test/Unit/RecoverUserFundsOnCancel.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/test/Unit/ReferralSystem.test.js" beforeDir="false" afterPath="$PROJECT_DIR$/test/Unit/ReferralSystem.test.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/test/Unit/TokenFactory.test.js" beforeDir="false" afterPath="$PROJECT_DIR$/test/Unit/TokenFactory.test.js" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -20,7 +43,7 @@
     <option name="LAST_RESOLUTION" value="IGNORE" />
   </component>
   <component name="EmbeddingIndexingInfo">
-    <option name="cachedIndexableFilesCount" value="149" />
+    <option name="cachedIndexableFilesCount" value="163" />
     <option name="fileBasedEmbeddingIndicesEnabled" value="true" />
   </component>
   <component name="FileTemplateManagerImpl">
@@ -310,7 +333,14 @@
       <workItem from="1779483439871" duration="594000" />
       <workItem from="1779760551889" duration="550000" />
       <workItem from="1780309110294" duration="591000" />
-      <workItem from="1781110325894" duration="3937000" />
+      <workItem from="1781110325894" duration="8240000" />
+      <workItem from="1781620137558" duration="1590000" />
+      <workItem from="1781978855083" duration="687000" />
+      <workItem from="1782670400766" duration="575000" />
+      <workItem from="1783215502894" duration="592000" />
+      <workItem from="1784126623339" duration="586000" />
+      <workItem from="1784731605793" duration="2497000" />
+      <workItem from="1785247392634" duration="20778000" />
     </task>
     <servers />
   </component>

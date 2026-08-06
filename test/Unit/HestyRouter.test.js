@@ -14,27 +14,27 @@ describe("Hesty Router", function () {
 
     HestyAccessControl = await ethers.getContractFactory("HestyAccessControl");
     hestyAccessControlCtr = await HestyAccessControl.connect(owner).deploy();
-    await hestyAccessControlCtr.deployed();
+    await hestyAccessControlCtr.waitForDeployment();
 
     TokenFactory = await ethers.getContractFactory("TokenFactory");
     tokenFactory = await TokenFactory.connect(owner).deploy(300, 100, owner.address, 1, hestyAccessControlCtr.address);
-    await tokenFactory.deployed();
+    await tokenFactory.waitForDeployment();
 
     Token = await ethers.getContractFactory("@openzeppelin/contracts/token/ERC20/presets/ERC20PresetMinterPauser.sol:ERC20PresetMinterPauser");
     token = await Token.connect(owner).deploy("name", "symbol");
-    await token.deployed()
+    await token.waitForDeployment()
 
     Referral = await ethers.getContractFactory("ReferralSystem");
     referral = await Referral.connect(owner).deploy(token.address, hestyAccessControlCtr.address, tokenFactory.address);
-    await referral.deployed()
+    await referral.waitForDeployment()
 
     Router = await ethers.getContractFactory("HestyRouter");
     router = await Router.connect(owner).deploy(tokenFactory.address, hestyAccessControlCtr.address);
-    await router.deployed()
+    await router.waitForDeployment()
 
     Issuance = await ethers.getContractFactory("HestyAssetIssuance");
     issuance = await Issuance.connect(owner).deploy(tokenFactory.address);
-    await issuance.deployed()
+    await issuance.waitForDeployment()
 
     await hestyAccessControlCtr.grantRole(
       "0x1df25ad963bcdf5796797f14b691a634f65032f90fca9c8f59fd3b590a07e949",
@@ -84,7 +84,7 @@ describe("Hesty Router", function () {
 
       await hestyAccessControlCtr.connect(addr2).approveUserKYC(propertyManager.address);
 
-      await tokenFactory.connect(propertyManager).createProperty(1000000,1000, 4, 10000000, token.address, token.address, "token", "TKN", hestyAccessControlCtr.address)
+      await tokenFactory.connect(propertyManager).createProperty(1000000, 1000000, 1000, 4, 10000000, token.address, token.address, "token", "TKN", hestyAccessControlCtr.address)
 
       expect(await tokenFactory.propertyCounter()).to.equal(1);
 

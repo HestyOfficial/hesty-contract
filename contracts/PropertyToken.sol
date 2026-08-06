@@ -116,6 +116,9 @@ contract PropertyToken is ERC20Pausable, AccessControlDefaultAdminRules, Constan
 
     function distributionRewards(uint256 amount) external whenNotPaused{
 
+        // Permissionless by design — normally called via TokenFactory.distributeRevenue(),
+        // which additionally requires every buyer to have claimed their tokens first (see
+        // claimDividends() below for why). Calling this directly bypasses that safety check.
         require(amount > BASIS_POINTS, "Amount too low");
 
         SafeERC20.safeTransferFrom(rewardAsset, msg.sender, address(this), amount);
@@ -154,6 +157,16 @@ contract PropertyToken is ERC20Pausable, AccessControlDefaultAdminRules, Constan
     */
     function claimDividends(address account) private{
 
+        // IMPORTANT: this snaps `account`'s checkpoint to the current dividendPerToken
+        // regardless of their balance at this moment. If `account` is credited tokens by
+        // this same transfer (balanceOf(account) is still their PRE-transfer balance here,
+        // since transfer()/transferFrom() call this before updating balances) right after
+        // dividendPerToken already grew from a distribution, their entitlement to that
+        // distribution is lost forever — they can never claim it later, because the
+        // checkpoint already matches. This is why TokenFactory only calls
+        // distributionRewards() once every buyer has received their tokens (see
+        // TokenFactory.delivered) — do not distribute revenue while any purchased tokens are
+        // still held by TokenFactory, or those buyers will never be able to claim that round.
         uint256 amount             = ( (dividendPerToken - xDividendPerToken[account]) * balanceOf(account) / MULTIPLIER);
         xDividendPerToken[account] = dividendPerToken;
 

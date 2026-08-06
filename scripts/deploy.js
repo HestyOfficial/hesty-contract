@@ -13,32 +13,32 @@ async function main() {
   console.log(owner.address)
 
   hestyAccessControl= await ethers.deployContract("HestyAccessControl", []);
-  await hestyAccessControl.deployed();
+  await hestyAccessControl.waitForDeployment();
   let vAddress0 = await hestyAccessControl.address;
   console.log("HestyAccessControl: " +  vAddress0)
 
   tokenFactory = await ethers.deployContract("TokenFactory", [300, 100, "0x168090283962c5129A2CBc91E099369297f32437", 1, vAddress0]);
-  await tokenFactory.deployed();
+  await tokenFactory.waitForDeployment();
   let vAddress = await tokenFactory.address;
   console.log("TokenFactory: " + vAddress)
 
   eurc = await ethers.deployContract("@openzeppelin/contracts/token/ERC20/presets/ERC20PresetMinterPauser.sol:ERC20PresetMinterPauser", ["Euro Circle", "EURC"]);
-  await eurc.deployed();
+  await eurc.waitForDeployment();
   let vAddress2 = await eurc.address;
   console.log("Euro Circle: " + vAddress2)
 
   referralSystem = await ethers.deployContract("ReferralSystem", [vAddress2, vAddress0, vAddress]);
-  await referralSystem.deployed();
+  await referralSystem.waitForDeployment();
   let vAddress3 = await referralSystem.address;
   console.log("ReferralSystem: " + vAddress3)
 
   issuanceContract = await ethers.deployContract("HestyAssetIssuance", [vAddress]);
-  await issuanceContract.deployed();
+  await issuanceContract.waitForDeployment();
   let vAddress5 = await issuanceContract.address;
   console.log("Issuance Contract: " + vAddress5)
 
   hestyRouter = await ethers.deployContract("HestyRouter", [vAddress, vAddress0]);
-  await hestyRouter.deployed();
+  await hestyRouter.waitForDeployment();
   let vAddress4 = await hestyRouter.address;
   console.log("Hesty Router: " + vAddress4)
 

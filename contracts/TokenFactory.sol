@@ -56,6 +56,13 @@ Constants {
     mapping(address => mapping(uint256 => uint256)) public userInvested;    // Amount invested by each user in each property
     mapping(address => mapping(uint256 => uint256)) public feeChargedToUser;// Fee charged to each user in each property
     mapping(address => mapping(uint256 => uint256)) public rightForTokens;  // Amount of tokens that each user bought
+    mapping(address => mapping(uint256 => uint256)) public rightForTokensNoIncome; // Amount of no-income tokens that each user bought
+    // Running total of income-asset tokens actually handed out via getInvestmentTokens.
+    // distributeRevenue() requires this to equal `raised` before it will run: PropertyToken
+    // snaps a recipient's dividend checkpoint to "fully caught up" the instant tokens are
+    // credited to them, so any revenue distributed while a buyer's tokens are still sitting
+    // unclaimed in this contract would be permanently unclaimable by that buyer.
+    mapping(uint256 => uint256)                     public delivered;
 
     //Events
     event              InitializeFactory( address ctrHestyIssuance_);
@@ -85,9 +92,12 @@ Constants {
 
     struct PropertyInfo{
         uint256 price;          // Price for each property token
-        uint256 amountToSell;   // Amount of tokens to sell
+        uint256 amountToSell;   // Amount of tokens to sell, stored in wei (amount * 1 ether) —
+                                 // `raised` below is tracked in whole tokens, so any cap check
+                                 // must compare `raised` against `amountToSell / 1 ether`, not
+                                 // against amountToSell directly.
         uint256 threshold;      // Amount necessary to proceed with investment
-        uint256 raised;         // Amount tokens sold
+        uint256 raised;         // Amount of income tokens sold, in whole tokens (not wei)
         uint256 raiseDeadline;  // When the fundraising ends
         bool    isCompleted;    // Checks if the raise is completed
         bool    approved;       // Checks if the raise can start
@@ -95,8 +105,15 @@ Constants {
         address owner;          // Hesty owner
         address ownerExchAddr;  // Property Owner/Manager exchange address to receive EUROC
         IERC20 paymentToken;    // Token used to buy property tokens/assets
-        address asset;          // Property token contract
+        address asset;          // Property token contract (income-bearing / "preferred")
         IERC20 revenueToken;    // Revenue token for investors
+        // Second token deployed for the same property, sharing price/threshold/raise
+        // deadline with `asset` but with its own (independently sized) supply. It behaves
+        // exactly like `asset` on purchase — buying `amount` income tokens issues the same
+        // `amount` of this one too — except distributeRevenue() never feeds it: it is
+        // intentionally excluded from PropertyToken revenue sharing (a "common"/non-preferred
+        // share class).
+        address assetNoIncome;
 
     }
 
@@ -203,6 +220,7 @@ Constants {
     */
     function createProperty(
         uint256 amount,
+        uint256 amountNoIncome,
         uint256 listingTokenFee,
         uint256 tokenPrice,
         uint256 threshold,
@@ -216,11 +234,24 @@ Constants {
         require(tokensWhitelist[paymentToken] && tokensWhitelist[revenueToken], "Invalid pay token");
         require( listingTokenFee < MAX_FEE_POINTS, "Fee must be valid");
 
+        // Income-bearing token: entitled to a share of distributeRevenue() payouts.
         address newAsset = IIssuance(ctrHestyIssuance).createPropertyToken(
             amount,
             address(revenueToken),
             name,
             symbol,
+            address(ctrHestyControl),
+            ctrHestyControl.owner() );
+
+        // Non-preferred/common token for the same property. It is a plain PropertyToken
+        // like `newAsset` (same buy/claim mechanics), just deployed with its own supply
+        // (amountNoIncome) and never wired into distributeRevenue, so it never accrues
+        // dividends — see PropertyInfo.assetNoIncome above for the invariant this relies on.
+        address newAssetNoIncome = IIssuance(ctrHestyIssuance).createPropertyToken(
+            amountNoIncome,
+            address(revenueToken),
+            string.concat(name, " Common"),
+            string.concat(symbol, "C"),
             address(ctrHestyControl),
             ctrHestyControl.owner() );
 
@@ -236,7 +267,8 @@ Constants {
                                                     msg.sender,
                                                     IERC20(paymentToken),
                                                     newAsset,
-                                                    IERC20(revenueToken));
+                                                    IERC20(revenueToken),
+                                                    newAssetNoIncome);
 
         ownersFeeBasisPoints[propertyCounter - 1] = listingTokenFee;
 
@@ -270,6 +302,10 @@ Constants {
         require(p.raiseDeadline >= block.timestamp, "Raise expired");
         require(boughtTokensPrice >= minInvAmount, "Lower than min");
         require(property[id].approved && !property[id].isCompleted, "Property Not For Sale");
+        // CAVEAT: `raised` is whole tokens but `amountToSell` is wei (see PropertyInfo above),
+        // so this only actually blocks purchases once raised exceeds ~1e21 tokens — it does
+        // not enforce the intended per-property supply cap. See
+        // test/Security/Vuln2_CapBypass.test.js.
         require(p.raised + amount <= p.amountToSell, "Too much raised");
 
         // Calculate the investment fee and then get the total investment cost
@@ -284,6 +320,9 @@ Constants {
         userInvested[msg.sender][id]   += boughtTokensPrice;
         feeChargedToUser[msg.sender][id] += fee;
         rightForTokens[onBehalfOf][id] += amount;
+        // Buying `amount` income tokens always issues the same `amount` of the no-income
+        // (common) token too — one purchase, one price, both token classes credited 1:1.
+        rightForTokensNoIncome[onBehalfOf][id] += amount;
 
         /// @dev Calculate owners fee
         uint256 ownersFee = boughtTokensPrice * ownersFeeBasisPoints[id] / BASIS_POINTS;
@@ -310,6 +349,9 @@ Constants {
         PropertyInfo storage p = property[id];
 
         require(p.isCompleted, "Time not valid");
+        // Every buyer must have called getInvestmentTokens() first — see `delivered` above
+        // for why: distributing revenue to unclaimed tokens permanently loses it.
+        require(delivered[id] == p.raised, "Not all tokens claimed");
 
         SafeERC20.safeTransferFrom(p.revenueToken, msg.sender, address(this), amount);
         SafeERC20.forceApprove(p.revenueToken, p.asset, amount);
@@ -334,9 +376,16 @@ Constants {
         // Transfer Asset to buyer
         if(rightForTokens[user][id] > 0){
             SafeERC20.safeTransfer(IERC20(p.asset), user, rightForTokens[user][id] * 1 ether);
+            delivered[id] += rightForTokens[user][id]; // gates distributeRevenue(), see `delivered`
             rightForTokens[user][id] = 0;
         }
 
+        // Transfer non-preferred (no income) Asset to buyer. Not tracked in `delivered`:
+        // this token never receives revenue, so there is nothing to gate for it.
+        if(rightForTokensNoIncome[user][id] > 0){
+            SafeERC20.safeTransfer(IERC20(p.assetNoIncome), user, rightForTokensNoIncome[user][id] * 1 ether);
+            rightForTokensNoIncome[user][id] = 0;
+        }
 
         emit GetInvestmentTokens(user, id);
     }
@@ -423,12 +472,16 @@ Constants {
 
         // Require that raise is still active and not expired
         require(p.raiseDeadline >= block.timestamp, "Raise expired");
+        // NOTE: unlike buyTokens(), this does not check p.approved/!p.isCompleted — a
+        // funds manager can still call this after the raise has completed (see
+        // test/Security/Vuln5_AdminBuyPostCompletion.test.js).
         require(p.raised + amount <= p.amountToSell, "Too much raised");
 
         // Calculate how much costs to buy tokens
         uint256 boughtTokensPrice = amount * p.price;
 
         rightForTokens[buyer][id] += amount;
+        rightForTokensNoIncome[buyer][id] += amount;
 
         p.raised += amount;
         property[id] = p;

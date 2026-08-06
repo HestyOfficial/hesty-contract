@@ -15,10 +15,10 @@ async function main() {
 
   const tokenFactory = await ethers.getContractAt("TokenFactory", TOKEN_FACTORY_ADDRESS, signer);
 
-  const id       = ethers.BigNumber.from(PROPERTY_ID);
-  const deadline = ethers.BigNumber.from(RAISE_DEADLINE);
+  const id       = BigInt(PROPERTY_ID);
+  const deadline = BigInt(RAISE_DEADLINE);
 
-  console.log(`Approving property ${id.toString()} with deadline ${deadline.toString()} (${new Date(deadline.toNumber() * 1000).toISOString()})...`);
+  console.log(`Approving property ${id.toString()} with deadline ${deadline.toString()} (${new Date(Number(deadline) * 1000).toISOString()})...`);
 
   const tx = await tokenFactory.approveProperty(id, deadline);
   console.log("Tx sent:", tx.hash);

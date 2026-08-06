@@ -36,7 +36,7 @@ describe("PropertyToken", function () {
 
   describe("Initial state", function () {
     it("total supply equals amount * 1e18", async function () {
-      const expected = ethers.BigNumber.from(PROP.amount).mul(ethers.utils.parseEther("1"));
+      const expected = BigInt(PROP.amount) * ethers.parseEther("1");
       expect(await pt.totalSupply()).to.equal(expected);
     });
 
@@ -44,7 +44,7 @@ describe("PropertyToken", function () {
       // Total minted = 1000 * 1e18; investor1 claimed 5.
       // TokenFactory still holds 995 (investor2's 5 + 990 unsold).
       const tfBal = await pt.balanceOf(ctx.tokenFactory.address);
-      expect(tfBal).to.equal(ethers.utils.parseEther("995"));
+      expect(tfBal).to.equal(ethers.parseEther("995"));
     });
 
     it("dividendPerToken starts at 0", async function () {
@@ -61,13 +61,13 @@ describe("PropertyToken", function () {
 
     it("reverts construction with supply >= TEN_POWER_FIFTEEN", async function () {
       // TEN_POWER_FIFTEEN = 10^15
-      const badAmount = ethers.BigNumber.from(10).pow(15);
+      const badAmount = 10n ** 15n;
       const Issuance  = await ethers.getContractFactory("HestyAssetIssuance");
       const Referral  = await ethers.getContractFactory("ReferralSystem");
       // We cannot call createPropertyToken directly (only TokenFactory can)
       // Instead verify via issuance that HestyAssetIssuance enforces it
       const iss = await Issuance.deploy(ctx.tokenFactory.address);
-      await iss.deployed();
+      await iss.waitForDeployment();
       await expect(
         iss.createPropertyToken(
           badAmount, ctx.eurc.address, "T", "T", ctx.hestyAC.address, ctx.owner.address
@@ -112,6 +112,9 @@ describe("PropertyToken", function () {
 
   describe("distributeRevenue via TokenFactory", function () {
     it("distributor can push revenue through TokenFactory → PropertyToken", async function () {
+      // All buyers (investor1 + investor2) must have claimed before revenue can flow
+      await ctx.tokenFactory.getInvestmentTokens(ctx.investor2.address, 0);
+
       const amt = REVENUE_AMOUNT;
       await ctx.eurc.connect(ctx.owner).mint(ctx.owner.address, amt);
       await ctx.eurc.connect(ctx.owner).approve(ctx.tokenFactory.address, amt);
@@ -134,7 +137,7 @@ describe("PropertyToken", function () {
       const before = await ctx.eurc.balanceOf(ctx.investor1.address);
       await pt.connect(ctx.owner).claimDividensExternal(ctx.investor1.address);
       const after = await ctx.eurc.balanceOf(ctx.investor1.address);
-      expect(after.gt(before)).to.equal(true);
+      expect(after > before).to.equal(true);
     });
 
     it("xDividendPerToken is updated after claim", async function () {
@@ -170,10 +173,10 @@ describe("PropertyToken", function () {
     });
 
     it("KYC-approved investor can transfer tokens to KYC-approved recipient", async function () {
-      const amt = ethers.utils.parseEther("1");
+      const amt = ethers.parseEther("1");
       await pt.connect(ctx.investor1).transfer(ctx.investor2.address, amt);
       expect(await pt.balanceOf(ctx.investor2.address)).to.equal(
-        ethers.utils.parseEther("5").add(amt)
+        ethers.parseEther("5") + amt
       );
     });
 
@@ -184,14 +187,14 @@ describe("PropertyToken", function () {
       await pt.connect(ctx.owner).distributionRewards(rev);
 
       const before = await ctx.eurc.balanceOf(ctx.investor1.address);
-      await pt.connect(ctx.investor1).transfer(ctx.investor2.address, ethers.utils.parseEther("1"));
+      await pt.connect(ctx.investor1).transfer(ctx.investor2.address, ethers.parseEther("1"));
       const after = await ctx.eurc.balanceOf(ctx.investor1.address);
-      expect(after.gt(before)).to.equal(true);
+      expect(after > before).to.equal(true);
     });
 
     it("reverts if recipient is not KYC approved", async function () {
       await expect(
-        pt.connect(ctx.investor1).transfer(ctx.random.address, ethers.utils.parseEther("1"))
+        pt.connect(ctx.investor1).transfer(ctx.random.address, ethers.parseEther("1"))
       ).to.be.revertedWith("No KYC Made");
     });
 
@@ -199,7 +202,7 @@ describe("PropertyToken", function () {
       await kycApprove(ctx, ctx.random);
       await ctx.hestyAC.connect(ctx.blacklistManager).blacklistUser(ctx.random.address);
       await expect(
-        pt.connect(ctx.investor1).transfer(ctx.random.address, ethers.utils.parseEther("1"))
+        pt.connect(ctx.investor1).transfer(ctx.random.address, ethers.parseEther("1"))
       ).to.be.revertedWith("Blacklisted");
     });
 
@@ -207,7 +210,7 @@ describe("PropertyToken", function () {
       await kycApprove(ctx, ctx.random);
       await ctx.hestyAC.connect(ctx.pauserManager).pause();
       await expect(
-        pt.connect(ctx.investor1).transfer(ctx.investor2.address, ethers.utils.parseEther("1"))
+        pt.connect(ctx.investor1).transfer(ctx.investor2.address, ethers.parseEther("1"))
       ).to.be.revertedWith("All Hesty Paused");
     });
 
@@ -216,7 +219,7 @@ describe("PropertyToken", function () {
       await pt.connect(ctx.owner).grantRole(PAUSER, ctx.owner.address);
       await pt.connect(ctx.owner).pause();
       await expect(
-        pt.connect(ctx.investor1).transfer(ctx.investor2.address, ethers.utils.parseEther("1"))
+        pt.connect(ctx.investor1).transfer(ctx.investor2.address, ethers.parseEther("1"))
       ).to.be.reverted;
     });
   });
@@ -230,16 +233,16 @@ describe("PropertyToken", function () {
     });
 
     it("approved spender can transferFrom", async function () {
-      const amt = ethers.utils.parseEther("1");
+      const amt = ethers.parseEther("1");
       await pt.connect(ctx.investor1).approve(ctx.owner.address, amt);
       await pt.connect(ctx.owner).transferFrom(ctx.investor1.address, ctx.investor2.address, amt);
       expect(await pt.balanceOf(ctx.investor2.address)).to.equal(
-        ethers.utils.parseEther("5").add(amt)
+        ethers.parseEther("5") + amt
       );
     });
 
     it("reverts if recipient is not KYC approved", async function () {
-      const amt = ethers.utils.parseEther("1");
+      const amt = ethers.parseEther("1");
       await pt.connect(ctx.investor1).approve(ctx.owner.address, amt);
       await expect(
         pt.connect(ctx.owner).transferFrom(ctx.investor1.address, ctx.random.address, amt)
@@ -249,7 +252,7 @@ describe("PropertyToken", function () {
     it("reverts if recipient is blacklisted", async function () {
       await kycApprove(ctx, ctx.random);
       await ctx.hestyAC.connect(ctx.blacklistManager).blacklistUser(ctx.random.address);
-      const amt = ethers.utils.parseEther("1");
+      const amt = ethers.parseEther("1");
       await pt.connect(ctx.investor1).approve(ctx.owner.address, amt);
       await expect(
         pt.connect(ctx.owner).transferFrom(ctx.investor1.address, ctx.random.address, amt)
@@ -301,12 +304,12 @@ describe("PropertyToken", function () {
       const before = await ctx.eurc.balanceOf(ctx.investor1.address);
       await pt.connect(ctx.owner).claimDividensExternal(ctx.investor1.address);
       const after  = await ctx.eurc.balanceOf(ctx.investor1.address);
-      const earned = after.sub(before);
+      const earned = Number(after - before);
 
       // Expected: rev * 5 / 1000 = rev / 200
       const expected = Math.floor(rev * 5 / 1000);
       // Allow ±1 for integer division rounding
-      expect(earned.toNumber()).to.be.closeTo(expected, 1);
+      expect(earned).to.be.closeTo(expected, 1);
     });
 
     it("multiple distributions accumulate correctly", async function () {
@@ -320,9 +323,9 @@ describe("PropertyToken", function () {
       const before = await ctx.eurc.balanceOf(ctx.investor1.address);
       await pt.connect(ctx.owner).claimDividensExternal(ctx.investor1.address);
       const after  = await ctx.eurc.balanceOf(ctx.investor1.address);
-      const earned = after.sub(before);
+      const earned = Number(after - before);
       const expected = Math.floor(3 * rev * 5 / 1000);
-      expect(earned.toNumber()).to.be.closeTo(expected, 3);
+      expect(earned).to.be.closeTo(expected, 3);
     });
   });
 });

@@ -1,5 +1,4 @@
 const { ethers } = require("hardhat");
-const { NonceManager } = require("@ethersproject/experimental");
 
 async function main() {
 
@@ -16,7 +15,7 @@ async function main() {
   const provider = ethers.provider;
 
   // Wrap signer with NonceManager
-  const signer = new NonceManager(owner);
+  const signer = new ethers.NonceManager(owner);
 
   // -------------------------------
   // CHECK & CANCEL PENDING TXs
@@ -36,8 +35,8 @@ async function main() {
         value: 0,
         nonce: nonce,
         gasLimit: 21000,
-        maxFeePerGas: ethers.utils.parseUnits("500", "gwei"),
-        maxPriorityFeePerGas: ethers.utils.parseUnits("150", "gwei"),
+        maxFeePerGas: ethers.parseUnits("500", "gwei"),
+        maxPriorityFeePerGas: ethers.parseUnits("150", "gwei"),
       });
 
       console.log(`⏳ Cancelling nonce ${nonce}: ${cancelTx.hash}`);
@@ -53,8 +52,8 @@ async function main() {
   const feeData = await provider.getFeeData();
 
   const txOptions = {
-    maxFeePerGas: feeData.maxFeePerGas.mul(2),
-    maxPriorityFeePerGas: feeData.maxPriorityFeePerGas.mul(2),
+    maxFeePerGas: feeData.maxFeePerGas * 2n,
+    maxPriorityFeePerGas: feeData.maxPriorityFeePerGas * 2n,
   };
 
   // -------------------------------
@@ -66,7 +65,7 @@ async function main() {
     [],
     signer
   );
-  await hestyAccessControl.deployed();
+  await hestyAccessControl.waitForDeployment();
   const vAddress0 = hestyAccessControl.address;
   console.log("HestyAccessControl:", vAddress0);
 
@@ -75,7 +74,7 @@ async function main() {
     [300, 100, "0x168090283962c5129A2CBc91E099369297f32437", 1, vAddress0],
     signer
   );
-  await tokenFactory.deployed();
+  await tokenFactory.waitForDeployment();
   const vAddress = tokenFactory.address;
   console.log("TokenFactory:", vAddress);
 
@@ -84,7 +83,7 @@ async function main() {
     ["Euro Circle", "EURC"],
     signer
   );
-  await eurc.deployed();
+  await eurc.waitForDeployment();
   const vAddress2 = eurc.address;
   console.log("Euro Circle:", vAddress2);
 
@@ -93,7 +92,7 @@ async function main() {
     ["0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42", vAddress0, vAddress],
     signer
   );
-  await referralSystem.deployed();
+  await referralSystem.waitForDeployment();
   const vAddress3 = referralSystem.address;
   console.log("ReferralSystem:", vAddress3);
 
@@ -102,7 +101,7 @@ async function main() {
     [vAddress],
     signer
   );
-  await issuanceContract.deployed();
+  await issuanceContract.waitForDeployment();
   const vAddress5 = issuanceContract.address;
   console.log("Issuance Contract:", vAddress5);
 
@@ -111,7 +110,7 @@ async function main() {
     [vAddress, vAddress0],
     signer
   );
-  await hestyRouter.deployed();
+  await hestyRouter.waitForDeployment();
   const vAddress4 = hestyRouter.address;
   console.log("Hesty Router:", vAddress4);
 

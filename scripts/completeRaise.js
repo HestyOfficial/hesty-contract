@@ -13,7 +13,7 @@ async function main() {
 
   const tokenFactory = await ethers.getContractAt("TokenFactory", TOKEN_FACTORY_ADDRESS, signer);
 
-  const id = ethers.BigNumber.from(PROPERTY_ID);
+  const id = BigInt(PROPERTY_ID);
 
   const p = await tokenFactory.property(id);
   console.log(`Property ${id.toString()} — raised: ${p.raised.toString()}, threshold: ${p.threshold.toString()}, approved: ${p.approved}, completed: ${p.isCompleted}`);

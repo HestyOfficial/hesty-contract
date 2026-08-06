@@ -16,7 +16,7 @@ describe("HestyAccessControl", function () {
 
  //   console.log('\x1b[32m%s\x1b[0m',"Blacklist Manager "+ await hestyAccessControlCtr.BLACKLIST_MANAGER())
  //   console.log("Funds Manager "+ await hestyAccessControlCtr.FUNDS_MANAGER())
-    await hestyAccessControlCtr.deployed();
+    await hestyAccessControlCtr.waitForDeployment();
     await hestyAccessControlCtr.grantRole(
       await hestyAccessControlCtr.BLACKLIST_MANAGER(),
       addr1.address

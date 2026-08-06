@@ -10,10 +10,11 @@ const { ethers } = require("hardhat");
 
 // Default property parameters used across tests
 const PROP = {
-  amount: 1000,     // total property tokens to sell
-  listingFee: 1000, // 10 % listing-fee in basis-points
-  tokenPrice: 100,  // 100 payment-token units per property-token
-  threshold: 500,   // minimum raise in payment-token units (= 5 tokens)
+  amount: 1000,         // total property tokens to sell
+  amountNoIncome: 1000, // total no-income (common) property tokens to sell
+  listingFee: 1000,     // 10 % listing-fee in basis-points
+  tokenPrice: 100,      // 100 payment-token units per property-token
+  threshold: 500,       // minimum raise in payment-token units (= 5 tokens)
   name: "Test Property",
   symbol: "PROP",
 };
@@ -33,12 +34,12 @@ async function deploySystem() {
   // HestyAccessControl
   const HestyAccessControl = await ethers.getContractFactory("HestyAccessControl");
   const hestyAC = await HestyAccessControl.connect(owner).deploy();
-  await hestyAC.deployed();
+  await hestyAC.waitForDeployment();
 
   // Payment / reward token (mock EURC)
   const MockERC20 = await ethers.getContractFactory("MockERC20");
   const eurc = await MockERC20.connect(owner).deploy("Euro Circle", "EURC");
-  await eurc.deployed();
+  await eurc.waitForDeployment();
 
   // TokenFactory
   const TokenFactory = await ethers.getContractFactory("TokenFactory");
@@ -46,26 +47,26 @@ async function deploySystem() {
     PLATFORM_FEE_BP,   // fee (3 %)
     treasury.address,  // treasury
     1,                 // minInvAmount
-    hestyAC.address    // ctrHestyControl
+    hestyAC.target     // ctrHestyControl
   );
-  await tokenFactory.deployed();
+  await tokenFactory.waitForDeployment();
 
   // HestyAssetIssuance
   const Issuance = await ethers.getContractFactory("HestyAssetIssuance");
-  const issuance = await Issuance.connect(owner).deploy(tokenFactory.address);
-  await issuance.deployed();
+  const issuance = await Issuance.connect(owner).deploy(tokenFactory.target);
+  await issuance.waitForDeployment();
 
   // ReferralSystem
   const Referral = await ethers.getContractFactory("ReferralSystem");
   const referral = await Referral.connect(owner).deploy(
-    eurc.address, hestyAC.address, tokenFactory.address
+    eurc.target, hestyAC.target, tokenFactory.target
   );
-  await referral.deployed();
+  await referral.waitForDeployment();
 
   // HestyRouter
   const Router = await ethers.getContractFactory("HestyRouter");
-  const router = await Router.connect(owner).deploy(tokenFactory.address, hestyAC.address);
-  await router.deployed();
+  const router = await Router.connect(owner).deploy(tokenFactory.target, hestyAC.target);
+  await router.waitForDeployment();
 
   // ── Role grants ──────────────────────────────────────────────────────────
   const KYC_MANAGER      = await hestyAC.KYC_MANAGER();
@@ -79,8 +80,8 @@ async function deploySystem() {
   await hestyAC.grantRole(BLACKLIST_MANAGER, blacklistManager.address);
 
   // ── Initialize TokenFactory & whitelist token ─────────────────────────────
-  await tokenFactory.connect(owner).initialize(issuance.address);
-  await tokenFactory.connect(owner).addWhitelistedToken(eurc.address);
+  await tokenFactory.connect(owner).initialize(issuance.target);
+  await tokenFactory.connect(owner).addWhitelistedToken(eurc.target);
 
   return {
     owner, treasury, propOwner, investor1, investor2,
@@ -99,10 +100,10 @@ async function createProperty(ctx, overrides = {}) {
   const { tokenFactory, eurc, hestyAC, propOwner } = ctx;
   const p = { ...PROP, ...overrides };
   await tokenFactory.connect(propOwner).createProperty(
-    p.amount, p.listingFee, p.tokenPrice, p.threshold,
+    p.amount, p.amountNoIncome, p.listingFee, p.tokenPrice, p.threshold,
     eurc.address, eurc.address, p.name, p.symbol, hestyAC.address
   );
-  const propId = (await tokenFactory.propertyCounter()).toNumber() - 1;
+  const propId = Number(await tokenFactory.propertyCounter()) - 1;
   return propId;
 }
 
@@ -117,9 +118,9 @@ async function fundAndBuy(ctx, investor, propId, tokenAmt) {
   const fee       = Math.floor(cost * PLATFORM_FEE_BP / 10_000);
   const total     = cost + fee;
   await eurc.connect(owner).mint(investor.address, total * 2); // 2× buffer
-  await eurc.connect(investor).approve(tokenFactory.address, ethers.constants.MaxUint256);
+  await eurc.connect(investor).approve(tokenFactory.address, ethers.MaxUint256);
   await tokenFactory.connect(investor).buyTokens(
-    investor.address, propId, tokenAmt, ethers.constants.AddressZero
+    investor.address, propId, tokenAmt, ethers.ZeroAddress
   );
 }
 

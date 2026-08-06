@@ -1,4 +1,5 @@
-require("@nomiclabs/hardhat-waffle");
+require("@nomicfoundation/hardhat-ethers");
+require("@nomicfoundation/hardhat-chai-matchers");
 require("@nomiclabs/hardhat-etherscan");
 require("dotenv").config();
 require('hardhat-abi-exporter');
@@ -7,6 +8,22 @@ require('solidity-coverage')
 require("solidity-docgen")
 require('solidity-coverage')
 require("hardhat-gas-reporter");
+
+// Ethers v6 migration compat shim: v6 renamed Contract.address -> Contract.target
+// (BaseContract has no `.address` getter anymore). The test suite and scripts/
+// have ~900 call sites using `.address` on contract instances (signers are
+// unaffected — HardhatEthersSigner still exposes `.address` natively in v6).
+// Rather than hand-classify every occurrence as signer-vs-contract across ~25
+// files, this restores `.address` as an alias for `.target` on every Contract
+// instance. New code can and should use `.target` directly; this only exists
+// to avoid a large, error-prone rewrite of pre-existing call sites.
+const { BaseContract } = require("ethers");
+if (!Object.getOwnPropertyDescriptor(BaseContract.prototype, "address")) {
+  Object.defineProperty(BaseContract.prototype, "address", {
+    get() { return this.target; },
+    configurable: true,
+  });
+}
 
 /** @type import('hardhat/config').HardhatUserConfig */
 module.exports = {

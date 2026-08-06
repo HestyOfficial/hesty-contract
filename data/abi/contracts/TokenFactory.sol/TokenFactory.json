@@ -577,6 +577,11 @@
       },
       {
         "internalType": "uint256",
+        "name": "amountNoIncome",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
         "name": "listingTokenFee",
         "type": "uint256"
       },
@@ -667,6 +672,25 @@
         "internalType": "bool",
         "name": "",
         "type": "bool"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "name": "delivered",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
       }
     ],
     "stateMutability": "view",
@@ -976,6 +1000,11 @@
         "internalType": "contract IERC20",
         "name": "revenueToken",
         "type": "address"
+      },
+      {
+        "internalType": "address",
+        "name": "assetNoIncome",
+        "type": "address"
       }
     ],
     "stateMutability": "view",
@@ -1058,6 +1087,30 @@
       }
     ],
     "name": "rightForTokens",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
+      },
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "name": "rightForTokensNoIncome",
     "outputs": [
       {
         "internalType": "uint256",

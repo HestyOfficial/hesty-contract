@@ -14,23 +14,23 @@ describe("Token Factory", function () {
 
     HestyAccessControl = await ethers.getContractFactory("HestyAccessControl");
     hestyAccessControlCtr = await HestyAccessControl.connect(owner).deploy();
-    await hestyAccessControlCtr.deployed();
+    await hestyAccessControlCtr.waitForDeployment();
 
     TokenFactory = await ethers.getContractFactory("TokenFactory");
     tokenFactory = await TokenFactory.connect(owner).deploy(300, 100, owner.address, 1, hestyAccessControlCtr.address);
-    await tokenFactory.deployed();
+    await tokenFactory.waitForDeployment();
 
     Token = await ethers.getContractFactory("@openzeppelin/contracts/token/ERC20/presets/ERC20PresetMinterPauser.sol:ERC20PresetMinterPauser");
     token = await Token.connect(owner).deploy("name", "symbol");
-    await token.deployed()
+    await token.waitForDeployment()
 
     Referral = await ethers.getContractFactory("ReferralSystem");
     referral = await Referral.connect(owner).deploy(token.address, hestyAccessControlCtr.address, tokenFactory.address);
-    await referral.deployed()
+    await referral.waitForDeployment()
 
     Issuance = await ethers.getContractFactory("HestyAssetIssuance");
     issuance = await Issuance.connect(owner).deploy(tokenFactory.address);
-    await issuance.deployed()
+    await issuance.waitForDeployment()
 
     await hestyAccessControlCtr.grantRole(
       "0x1df25ad963bcdf5796797f14b691a634f65032f90fca9c8f59fd3b590a07e949",
@@ -152,7 +152,7 @@ describe("Token Factory", function () {
 
       await tokenFactory.addWhitelistedToken(token.address);
 
-      await tokenFactory.connect(propertyManager).createProperty(1000000, 1000, 4, 10000000,  token.address, token.address, "token", "TKN", hestyAccessControlCtr.address)
+      await tokenFactory.connect(propertyManager).createProperty(1000000, 1000000, 1000, 4, 10000000,  token.address, token.address, "token", "TKN", hestyAccessControlCtr.address)
 
       expect(await tokenFactory.propertyCounter()).to.equal(1);
 
@@ -182,7 +182,7 @@ describe("Token Factory", function () {
         issuance.createPropertyToken(1000000, token.address, "token", "TKN", hestyAccessControlCtr.address, addr1.address)
       ).to.be.revertedWith("Not TokenFactory");
 
-      await tokenFactory.connect(propertyManager).createProperty(1000000,1000, 4, 10000000, token.address, token.address, "token", "TKN", hestyAccessControlCtr.address)
+      await tokenFactory.connect(propertyManager).createProperty(1000000, 1000000, 1000, 4, 10000000, token.address, token.address, "token", "TKN", hestyAccessControlCtr.address)
 
       expect(await tokenFactory.propertyCounter()).to.equal(1);
 
@@ -211,7 +211,7 @@ describe("Token Factory", function () {
 
       await tokenFactory.addWhitelistedToken(token.address);
 
-      await tokenFactory.connect(propertyManager).createProperty(1000000,1000, 4, 10000000,  token.address, token.address, "token", "TKN", hestyAccessControlCtr.address)
+      await tokenFactory.connect(propertyManager).createProperty(1000000, 1000000, 1000, 4, 10000000,  token.address, token.address, "token", "TKN", hestyAccessControlCtr.address)
 
       expect(await tokenFactory.propertyCounter()).to.equal(1);
 
@@ -240,7 +240,7 @@ describe("Token Factory", function () {
 
       await tokenFactory.addWhitelistedToken(token.address);
 
-      await tokenFactory.connect(propertyManager).createProperty(1000000, 1000, 4, 10000000,  token.address, token.address, "token", "TKN", hestyAccessControlCtr.address)
+      await tokenFactory.connect(propertyManager).createProperty(1000000, 1000000, 1000, 4, 10000000,  token.address, token.address, "token", "TKN", hestyAccessControlCtr.address)
 
       expect(await tokenFactory.propertyCounter()).to.equal(1);
 
@@ -320,7 +320,7 @@ describe("Token Factory", function () {
 
       await tokenFactory.addWhitelistedToken(token.address);
 
-      await tokenFactory.connect(propertyManager).createProperty(1000000,1000, 4, 10000000,  token.address, token.address, "token", "TKN", hestyAccessControlCtr.address)
+      await tokenFactory.connect(propertyManager).createProperty(1000000, 1000000, 1000, 4, 10000000,  token.address, token.address, "token", "TKN", hestyAccessControlCtr.address)
 
       expect(await tokenFactory.propertyCounter()).to.equal(1);
 
@@ -433,7 +433,7 @@ describe("Token Factory", function () {
 
       Referral2 = await ethers.getContractFactory("ReferralSystem");
       referral2 = await Referral2.connect(owner).deploy(token.address, hestyAccessControlCtr.address, tokenFactory.address);
-      await referral2.deployed()
+      await referral2.waitForDeployment()
 
       await expect(
         tokenFactory.setReferralContract("0x0000000000000000000000000000000000000000")
@@ -454,7 +454,7 @@ describe("Token Factory", function () {
 
       Issuance2 = await ethers.getContractFactory("HestyAssetIssuance");
       issuance2 = await Issuance2.connect(owner).deploy(tokenFactory.address);
-      await issuance2.deployed()
+      await issuance2.waitForDeployment()
 
       await expect(
         tokenFactory.setIssuanceContract("0x0000000000000000000000000000000000000000")

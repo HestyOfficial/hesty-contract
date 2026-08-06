@@ -76,7 +76,7 @@ describe("TokenFactory", function () {
       const fresh = await TF.connect(ctx.owner).deploy(
         300, ctx.treasury.address, 1, ctx.hestyAC.address
       );
-      await fresh.deployed();
+      await fresh.waitForDeployment();
       await expect(
         fresh.connect(ctx.random).initialize(ctx.issuance.address)
       ).to.be.revertedWith("Not Admin Manager");
@@ -87,7 +87,7 @@ describe("TokenFactory", function () {
       const fresh = await TF.connect(ctx.owner).deploy(
         300, ctx.treasury.address, 1, ctx.hestyAC.address
       );
-      await fresh.deployed();
+      await fresh.waitForDeployment();
       await expect(fresh.connect(ctx.owner).initialize(ctx.issuance.address))
         .to.emit(fresh, "InitializeFactory")
         .withArgs(ctx.issuance.address);
@@ -100,7 +100,7 @@ describe("TokenFactory", function () {
     it("admin can add a token to whitelist", async function () {
       const MockERC20 = await ethers.getContractFactory("MockERC20");
       const tok2 = await MockERC20.deploy("T2", "T2");
-      await tok2.deployed();
+      await tok2.waitForDeployment();
       await ctx.tokenFactory.connect(ctx.owner).addWhitelistedToken(tok2.address);
       expect(await ctx.tokenFactory.tokensWhitelist(tok2.address)).to.equal(true);
     });
@@ -113,7 +113,7 @@ describe("TokenFactory", function () {
 
     it("reverts on zero-address whitelist", async function () {
       await expect(
-        ctx.tokenFactory.connect(ctx.owner).addWhitelistedToken(ethers.constants.AddressZero)
+        ctx.tokenFactory.connect(ctx.owner).addWhitelistedToken(ethers.ZeroAddress)
       ).to.be.revertedWith("Not allowed");
     });
 
@@ -137,7 +137,7 @@ describe("TokenFactory", function () {
     it("emits AddWhitelistToken event", async function () {
       const MockERC20 = await ethers.getContractFactory("MockERC20");
       const tok2 = await MockERC20.deploy("T2", "T2");
-      await tok2.deployed();
+      await tok2.waitForDeployment();
       await expect(ctx.tokenFactory.connect(ctx.owner).addWhitelistedToken(tok2.address))
         .to.emit(ctx.tokenFactory, "AddWhitelistToken")
         .withArgs(tok2.address);
@@ -167,7 +167,7 @@ describe("TokenFactory", function () {
     it("emits CreateProperty event with correct id", async function () {
       await expect(
         ctx.tokenFactory.connect(ctx.propOwner).createProperty(
-          PROP.amount, PROP.listingFee, PROP.tokenPrice, PROP.threshold,
+          PROP.amount, PROP.amountNoIncome, PROP.listingFee, PROP.tokenPrice, PROP.threshold,
           ctx.eurc.address, ctx.eurc.address, PROP.name, PROP.symbol, ctx.hestyAC.address
         )
       ).to.emit(ctx.tokenFactory, "CreateProperty").withArgs(0);
@@ -176,7 +176,7 @@ describe("TokenFactory", function () {
     it("reverts if user is not KYC approved", async function () {
       await expect(
         ctx.tokenFactory.connect(ctx.random).createProperty(
-          PROP.amount, PROP.listingFee, PROP.tokenPrice, PROP.threshold,
+          PROP.amount, PROP.amountNoIncome, PROP.listingFee, PROP.tokenPrice, PROP.threshold,
           ctx.eurc.address, ctx.eurc.address, PROP.name, PROP.symbol, ctx.hestyAC.address
         )
       ).to.be.revertedWith("No KYC Made");
@@ -185,10 +185,10 @@ describe("TokenFactory", function () {
     it("reverts if payment token is not whitelisted", async function () {
       const MockERC20 = await ethers.getContractFactory("MockERC20");
       const foreign = await MockERC20.deploy("F", "F");
-      await foreign.deployed();
+      await foreign.waitForDeployment();
       await expect(
         ctx.tokenFactory.connect(ctx.propOwner).createProperty(
-          PROP.amount, PROP.listingFee, PROP.tokenPrice, PROP.threshold,
+          PROP.amount, PROP.amountNoIncome, PROP.listingFee, PROP.tokenPrice, PROP.threshold,
           foreign.address, ctx.eurc.address, PROP.name, PROP.symbol, ctx.hestyAC.address
         )
       ).to.be.revertedWith("Invalid pay token");
@@ -197,10 +197,10 @@ describe("TokenFactory", function () {
     it("reverts if revenue token is not whitelisted", async function () {
       const MockERC20 = await ethers.getContractFactory("MockERC20");
       const foreign = await MockERC20.deploy("F", "F");
-      await foreign.deployed();
+      await foreign.waitForDeployment();
       await expect(
         ctx.tokenFactory.connect(ctx.propOwner).createProperty(
-          PROP.amount, PROP.listingFee, PROP.tokenPrice, PROP.threshold,
+          PROP.amount, PROP.amountNoIncome, PROP.listingFee, PROP.tokenPrice, PROP.threshold,
           ctx.eurc.address, foreign.address, PROP.name, PROP.symbol, ctx.hestyAC.address
         )
       ).to.be.revertedWith("Invalid pay token");
@@ -209,7 +209,7 @@ describe("TokenFactory", function () {
     it("reverts if listingTokenFee >= MAX_FEE_POINTS (3000)", async function () {
       await expect(
         ctx.tokenFactory.connect(ctx.propOwner).createProperty(
-          PROP.amount, 3000, PROP.tokenPrice, PROP.threshold,
+          PROP.amount, PROP.amountNoIncome, 3000, PROP.tokenPrice, PROP.threshold,
           ctx.eurc.address, ctx.eurc.address, PROP.name, PROP.symbol, ctx.hestyAC.address
         )
       ).to.be.revertedWith("Fee must be valid");
@@ -219,7 +219,7 @@ describe("TokenFactory", function () {
       await ctx.hestyAC.connect(ctx.pauserManager).pause();
       await expect(
         ctx.tokenFactory.connect(ctx.propOwner).createProperty(
-          PROP.amount, PROP.listingFee, PROP.tokenPrice, PROP.threshold,
+          PROP.amount, PROP.amountNoIncome, PROP.listingFee, PROP.tokenPrice, PROP.threshold,
           ctx.eurc.address, ctx.eurc.address, PROP.name, PROP.symbol, ctx.hestyAC.address
         )
       ).to.be.revertedWith("All Hesty Paused");
@@ -229,7 +229,7 @@ describe("TokenFactory", function () {
       await ctx.hestyAC.connect(ctx.blacklistManager).blacklistUser(ctx.propOwner.address);
       await expect(
         ctx.tokenFactory.connect(ctx.propOwner).createProperty(
-          PROP.amount, PROP.listingFee, PROP.tokenPrice, PROP.threshold,
+          PROP.amount, PROP.amountNoIncome, PROP.listingFee, PROP.tokenPrice, PROP.threshold,
           ctx.eurc.address, ctx.eurc.address, PROP.name, PROP.symbol, ctx.hestyAC.address
         )
       ).to.be.revertedWith("Blacklisted");
@@ -240,13 +240,15 @@ describe("TokenFactory", function () {
       const prop = await ctx.tokenFactory.property(0);
       expect(prop.price).to.equal(PROP.tokenPrice);
       expect(prop.amountToSell).to.equal(
-        ethers.BigNumber.from(PROP.amount).mul(ethers.utils.parseEther("1"))
+        BigInt(PROP.amount) * ethers.parseEther("1")
       );
       expect(prop.threshold).to.equal(PROP.threshold);
       expect(prop.raised).to.equal(0);
       expect(prop.isCompleted).to.equal(false);
       expect(prop.approved).to.equal(false);
       expect(prop.owner).to.equal(ctx.propOwner.address);
+      expect(prop.assetNoIncome).to.not.equal(ethers.ZeroAddress);
+      expect(prop.assetNoIncome).to.not.equal(prop.asset);
     });
   });
 
@@ -335,7 +337,7 @@ describe("TokenFactory", function () {
       await ctx.tokenFactory.recoverFundsInvested(ctx.investor1.address, 0);
 
       const after = await ctx.eurc.balanceOf(ctx.investor1.address);
-      expect(after.sub(before)).to.equal(invested.add(fee));
+      expect(after - before).to.equal(invested + fee);
     });
   });
 
@@ -389,20 +391,20 @@ describe("TokenFactory", function () {
     it("emits NewInvestment event", async function () {
       await kycApprove(ctx, ctx.investor1);
       await ctx.eurc.connect(ctx.owner).mint(ctx.investor1.address, 10000);
-      await ctx.eurc.connect(ctx.investor1).approve(ctx.tokenFactory.address, ethers.constants.MaxUint256);
+      await ctx.eurc.connect(ctx.investor1).approve(ctx.tokenFactory.address, ethers.MaxUint256);
       await expect(
         ctx.tokenFactory.connect(ctx.investor1).buyTokens(
-          ctx.investor1.address, 0, 5, ethers.constants.AddressZero
+          ctx.investor1.address, 0, 5, ethers.ZeroAddress
         )
       ).to.emit(ctx.tokenFactory, "NewInvestment");
     });
 
     it("reverts if caller is not KYC approved", async function () {
       await ctx.eurc.connect(ctx.owner).mint(ctx.random.address, 10000);
-      await ctx.eurc.connect(ctx.random).approve(ctx.tokenFactory.address, ethers.constants.MaxUint256);
+      await ctx.eurc.connect(ctx.random).approve(ctx.tokenFactory.address, ethers.MaxUint256);
       await expect(
         ctx.tokenFactory.connect(ctx.random).buyTokens(
-          ctx.random.address, 0, 5, ethers.constants.AddressZero
+          ctx.random.address, 0, 5, ethers.ZeroAddress
         )
       ).to.be.revertedWith("No KYC Made");
     });
@@ -410,10 +412,10 @@ describe("TokenFactory", function () {
     it("reverts if onBehalfOf is not KYC approved", async function () {
       await kycApprove(ctx, ctx.investor1);
       await ctx.eurc.connect(ctx.owner).mint(ctx.investor1.address, 10000);
-      await ctx.eurc.connect(ctx.investor1).approve(ctx.tokenFactory.address, ethers.constants.MaxUint256);
+      await ctx.eurc.connect(ctx.investor1).approve(ctx.tokenFactory.address, ethers.MaxUint256);
       await expect(
         ctx.tokenFactory.connect(ctx.investor1).buyTokens(
-          ctx.random.address, 0, 5, ethers.constants.AddressZero
+          ctx.random.address, 0, 5, ethers.ZeroAddress
         )
       ).to.be.revertedWith("No KYC Made");
     });
@@ -422,7 +424,7 @@ describe("TokenFactory", function () {
       await ctx.hestyAC.connect(ctx.pauserManager).pause();
       await expect(
         ctx.tokenFactory.connect(ctx.investor1).buyTokens(
-          ctx.investor1.address, 0, 5, ethers.constants.AddressZero
+          ctx.investor1.address, 0, 5, ethers.ZeroAddress
         )
       ).to.be.revertedWith("All Hesty Paused");
     });
@@ -432,7 +434,7 @@ describe("TokenFactory", function () {
       await ctx.hestyAC.connect(ctx.blacklistManager).blacklistUser(ctx.investor1.address);
       await expect(
         ctx.tokenFactory.connect(ctx.investor1).buyTokens(
-          ctx.investor1.address, 0, 5, ethers.constants.AddressZero
+          ctx.investor1.address, 0, 5, ethers.ZeroAddress
         )
       ).to.be.revertedWith("Blacklisted");
     });
@@ -441,10 +443,10 @@ describe("TokenFactory", function () {
       await ctx.tokenFactory.connect(ctx.owner).setMinInvAmount(99999);
       await kycApprove(ctx, ctx.investor1);
       await ctx.eurc.connect(ctx.owner).mint(ctx.investor1.address, 10000);
-      await ctx.eurc.connect(ctx.investor1).approve(ctx.tokenFactory.address, ethers.constants.MaxUint256);
+      await ctx.eurc.connect(ctx.investor1).approve(ctx.tokenFactory.address, ethers.MaxUint256);
       await expect(
         ctx.tokenFactory.connect(ctx.investor1).buyTokens(
-          ctx.investor1.address, 0, 1, ethers.constants.AddressZero
+          ctx.investor1.address, 0, 1, ethers.ZeroAddress
         )
       ).to.be.revertedWith("Lower than min");
     });
@@ -455,10 +457,10 @@ describe("TokenFactory", function () {
       await createProperty(ctx); // propId = 1, never approved → raiseDeadline = 0
       await kycApprove(ctx, ctx.investor1);
       await ctx.eurc.connect(ctx.owner).mint(ctx.investor1.address, 10000);
-      await ctx.eurc.connect(ctx.investor1).approve(ctx.tokenFactory.address, ethers.constants.MaxUint256);
+      await ctx.eurc.connect(ctx.investor1).approve(ctx.tokenFactory.address, ethers.MaxUint256);
       await expect(
         ctx.tokenFactory.connect(ctx.investor1).buyTokens(
-          ctx.investor1.address, 1, 5, ethers.constants.AddressZero
+          ctx.investor1.address, 1, 5, ethers.ZeroAddress
         )
       ).to.be.revertedWith("Raise expired");
     });
@@ -471,10 +473,10 @@ describe("TokenFactory", function () {
       await increaseTime(20);
       await kycApprove(ctx, ctx.investor1);
       await ctx.eurc.connect(ctx.owner).mint(ctx.investor1.address, 10000);
-      await ctx.eurc.connect(ctx.investor1).approve(ctx.tokenFactory.address, ethers.constants.MaxUint256);
+      await ctx.eurc.connect(ctx.investor1).approve(ctx.tokenFactory.address, ethers.MaxUint256);
       await expect(
         ctx.tokenFactory.connect(ctx.investor1).buyTokens(
-          ctx.investor1.address, 1, 5, ethers.constants.AddressZero
+          ctx.investor1.address, 1, 5, ethers.ZeroAddress
         )
       ).to.be.revertedWith("Raise expired");
     });
@@ -579,7 +581,7 @@ describe("TokenFactory", function () {
       const after  = await ctx.eurc.balanceOf(ctx.treasury.address);
       // treasury receives platformFee + ownersPlatformFee
       const ownersFee = Math.floor(cost * PROP.listingFee / 10_000);
-      expect(after.sub(before)).to.equal(fee + ownersFee);
+      expect(after - before).to.equal(fee + ownersFee);
     });
 
     it("transfers propertyOwnerShare to property owner", async function () {
@@ -589,7 +591,7 @@ describe("TokenFactory", function () {
       const before    = await ctx.eurc.balanceOf(ctx.propOwner.address);
       await ctx.tokenFactory.connect(ctx.owner).completeRaise(0);
       const after     = await ctx.eurc.balanceOf(ctx.propOwner.address);
-      expect(after.sub(before)).to.equal(expShare);
+      expect(after - before).to.equal(expShare);
     });
 
     it("zeroes out fee accounting", async function () {
@@ -643,7 +645,7 @@ describe("TokenFactory", function () {
       await ctx.tokenFactory.getInvestmentTokens(ctx.investor1.address, 0);
       const pt      = await getPropertyToken(ctx, 0);
       const balance = await pt.balanceOf(ctx.investor1.address);
-      expect(balance).to.equal(ethers.utils.parseEther("5"));
+      expect(balance).to.equal(ethers.parseEther("5"));
     });
 
     it("zeroes out rightForTokens after claim", async function () {
@@ -670,7 +672,20 @@ describe("TokenFactory", function () {
       await ctx.tokenFactory.getInvestmentTokens(ctx.investor1.address, 0);
       await ctx.tokenFactory.getInvestmentTokens(ctx.investor1.address, 0); // should not revert
       const pt = await getPropertyToken(ctx, 0);
-      expect(await pt.balanceOf(ctx.investor1.address)).to.equal(ethers.utils.parseEther("5"));
+      expect(await pt.balanceOf(ctx.investor1.address)).to.equal(ethers.parseEther("5"));
+    });
+
+    it("investor also receives the same amount of no-income (common) tokens", async function () {
+      await ctx.tokenFactory.getInvestmentTokens(ctx.investor1.address, 0);
+      const prop = await ctx.tokenFactory.property(0);
+      const PT   = await ethers.getContractFactory("PropertyToken");
+      const noIncomeToken = PT.attach(prop.assetNoIncome);
+      expect(await noIncomeToken.balanceOf(ctx.investor1.address)).to.equal(ethers.parseEther("5"));
+    });
+
+    it("zeroes out rightForTokensNoIncome after claim", async function () {
+      await ctx.tokenFactory.getInvestmentTokens(ctx.investor1.address, 0);
+      expect(await ctx.tokenFactory.rightForTokensNoIncome(ctx.investor1.address, 0)).to.equal(0);
     });
   });
 
@@ -682,6 +697,22 @@ describe("TokenFactory", function () {
       await approveProperty(ctx, 0);
       await fundAndBuy(ctx, ctx.investor1, 0, 5);
       await completeRaise(ctx, 0);
+      // All buyers must claim their tokens before revenue can be distributed
+      await ctx.tokenFactory.getInvestmentTokens(ctx.investor1.address, 0);
+    });
+
+    it("reverts if not all buyers have claimed their tokens yet", async function () {
+      await createProperty(ctx); // propId 1
+      await approveProperty(ctx, 1);
+      await fundAndBuy(ctx, ctx.investor1, 1, 5);
+      await completeRaise(ctx, 1);
+      // investor1 has not called getInvestmentTokens for propId 1
+      const amt = 20_000;
+      await ctx.eurc.connect(ctx.owner).mint(ctx.owner.address, amt);
+      await ctx.eurc.connect(ctx.owner).approve(ctx.tokenFactory.address, amt);
+      await expect(
+        ctx.tokenFactory.connect(ctx.owner).distributeRevenue(1, amt)
+      ).to.be.revertedWith("Not all tokens claimed");
     });
 
     it("anyone can distribute revenue after raise completes", async function () {
@@ -719,6 +750,26 @@ describe("TokenFactory", function () {
         ctx.tokenFactory.connect(ctx.owner).distributeRevenue(0, amt)
       ).to.be.revertedWith("All Hesty Paused");
     });
+
+    it("no-income token holders never receive a share of distributed revenue", async function () {
+      await ctx.tokenFactory.getInvestmentTokens(ctx.investor1.address, 0);
+
+      const amt = 20_000;
+      await ctx.eurc.connect(ctx.owner).mint(ctx.owner.address, amt);
+      await ctx.eurc.connect(ctx.owner).approve(ctx.tokenFactory.address, amt);
+      await ctx.tokenFactory.connect(ctx.owner).distributeRevenue(0, amt);
+
+      const prop = await ctx.tokenFactory.property(0);
+      const PT   = await ethers.getContractFactory("PropertyToken");
+      const noIncomeToken = PT.attach(prop.assetNoIncome);
+
+      expect(await noIncomeToken.dividendPerToken()).to.equal(0);
+
+      const before = await ctx.eurc.balanceOf(ctx.investor1.address);
+      await noIncomeToken.connect(ctx.investor1).transfer(ctx.investor1.address, 0); // would claim dividends if any existed
+      const after = await ctx.eurc.balanceOf(ctx.investor1.address);
+      expect(after).to.equal(before);
+    });
   });
 
   // ─── claimInvestmentReturns ───────────────────────────────────────────────
@@ -742,7 +793,7 @@ describe("TokenFactory", function () {
       const before = await ctx.eurc.balanceOf(ctx.investor1.address);
       await ctx.tokenFactory.connect(ctx.owner).claimInvestmentReturns(ctx.investor1.address, 0);
       const after = await ctx.eurc.balanceOf(ctx.investor1.address);
-      expect(after.gt(before)).to.equal(true);
+      expect(after > before).to.equal(true);
     });
 
     it("emits ClaimProfits event", async function () {
@@ -777,7 +828,7 @@ describe("TokenFactory", function () {
       await ctx.tokenFactory.recoverFundsInvested(ctx.investor1.address, 0);
 
       const after = await ctx.eurc.balanceOf(ctx.investor1.address);
-      expect(after.sub(before)).to.equal(invested.add(fee));
+      expect(after - before).to.equal(invested + fee);
     });
 
     it("zeroes out user accounting after recovery", async function () {
@@ -913,7 +964,7 @@ describe("TokenFactory", function () {
     it("returns asset and revenue token addresses", async function () {
       await createProperty(ctx);
       const [asset, revToken] = await ctx.tokenFactory.getPropertyInfo(0);
-      expect(asset).to.not.equal(ethers.constants.AddressZero);
+      expect(asset).to.not.equal(ethers.ZeroAddress);
       expect(revToken).to.equal(ctx.eurc.address);
     });
   });
@@ -972,7 +1023,7 @@ describe("TokenFactory", function () {
 
     it("setTreasury — reverts for zero address", async function () {
       await expect(
-        ctx.tokenFactory.connect(ctx.owner).setTreasury(ethers.constants.AddressZero)
+        ctx.tokenFactory.connect(ctx.owner).setTreasury(ethers.ZeroAddress)
       ).to.be.revertedWith("Not allowed");
     });
 
@@ -996,14 +1047,14 @@ describe("TokenFactory", function () {
     it("setIssuanceContract — admin can update", async function () {
       const Issuance2 = await ethers.getContractFactory("HestyAssetIssuance");
       const iss2 = await Issuance2.deploy(ctx.tokenFactory.address);
-      await iss2.deployed();
+      await iss2.waitForDeployment();
       await expect(ctx.tokenFactory.connect(ctx.owner).setIssuanceContract(iss2.address))
         .to.emit(ctx.tokenFactory, "NewIssuanceContract").withArgs(iss2.address);
     });
 
     it("setIssuanceContract — reverts for zero address", async function () {
       await expect(
-        ctx.tokenFactory.connect(ctx.owner).setIssuanceContract(ethers.constants.AddressZero)
+        ctx.tokenFactory.connect(ctx.owner).setIssuanceContract(ethers.ZeroAddress)
       ).to.be.revertedWith("Not allowed");
     });
 
@@ -1019,7 +1070,7 @@ describe("TokenFactory", function () {
     it("setNewPropertyOwnerReceiverAddress — reverts for zero address", async function () {
       await createProperty(ctx);
       await expect(
-        ctx.tokenFactory.connect(ctx.owner).setNewPropertyOwnerReceiverAddress(0, ethers.constants.AddressZero)
+        ctx.tokenFactory.connect(ctx.owner).setNewPropertyOwnerReceiverAddress(0, ethers.ZeroAddress)
       ).to.be.revertedWith("Address must be valid");
     });
   });

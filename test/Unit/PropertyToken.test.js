@@ -14,30 +14,30 @@ describe("Property Token", function () {
 
     HestyAccessControl = await ethers.getContractFactory("HestyAccessControl");
     hestyAccessControlCtr = await HestyAccessControl.connect(owner).deploy();
-    await hestyAccessControlCtr.deployed();
+    await hestyAccessControlCtr.waitForDeployment();
 
     TokenFactory = await ethers.getContractFactory("TokenFactory");
     tokenFactory = await TokenFactory.connect(owner).deploy(300, 100, owner.address, 1, hestyAccessControlCtr.address);
-    await tokenFactory.deployed();
+    await tokenFactory.waitForDeployment();
 
     Token = await ethers.getContractFactory("@openzeppelin/contracts/token/ERC20/presets/ERC20PresetMinterPauser.sol:ERC20PresetMinterPauser");
     token = await Token.connect(owner).deploy("name", "symbol");
-    await token.deployed()
+    await token.waitForDeployment()
 
     PropertyToken = await ethers.getContractFactory("PropertyToken");
     propertyToken = await PropertyToken.connect(owner).deploy(owner.address, 10, "Token", "TKN", token.address, hestyAccessControlCtr.address, owner.address);
 
-    await propertyToken.deployed();
+    await propertyToken.waitForDeployment();
 
     // 1_000_000_000 it would mean a 1_000_000_000_000 total investment as ticker price is 1000€ min
     PropertyToken = await ethers.getContractFactory("PropertyToken");
     propertyToken2 = await PropertyToken.connect(owner).deploy(owner.address, 1_000_000_000, "Token", "TKN", token.address, hestyAccessControlCtr.address, owner.address);
 
-    await propertyToken2.deployed();
+    await propertyToken2.waitForDeployment();
 
     Issuance = await ethers.getContractFactory("HestyAssetIssuance");
     issuance = await Issuance.connect(owner).deploy(tokenFactory.address);
-    await issuance.deployed()
+    await issuance.waitForDeployment()
 
     await propertyToken.grantRole(
       "0x46a5e99059e0b949704bc0cc0e3748d22c5f6ededc6f4a64b1e645b926d1163b",
