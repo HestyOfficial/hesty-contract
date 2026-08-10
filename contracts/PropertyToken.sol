@@ -189,7 +189,7 @@ contract PropertyToken is ERC20Pausable, AccessControlDefaultAdminRules, Constan
     * See {ERC20-constructor}.
     */
     function transfer(address to, uint256 amount) override
-                        whenNotBlackListed(to) whenKYCApproved(to) whenNotAllPaused() whenNotPaused public returns(bool){
+                        whenNotBlackListed(msg.sender) whenNotBlackListed(to) whenKYCApproved(to) whenNotAllPaused() whenNotPaused public returns(bool){
 
         claimDividends(msg.sender);
         claimDividends(to);
@@ -212,7 +212,7 @@ contract PropertyToken is ERC20Pausable, AccessControlDefaultAdminRules, Constan
     * See {ERC20-constructor}.
     */
     function transferFrom(address from, address to, uint256 amount) override
-                           whenNotBlackListed(to) whenKYCApproved(to) whenNotAllPaused() whenNotPaused public returns(bool){
+                           whenNotBlackListed(from) whenKYCApproved(from) whenNotBlackListed(to) whenKYCApproved(to) whenNotAllPaused() whenNotPaused public returns(bool){
 
         claimDividends(from);
         claimDividends(to);

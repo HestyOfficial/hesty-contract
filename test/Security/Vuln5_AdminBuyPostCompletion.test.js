@@ -1,4 +1,4 @@
-// test/Security/Vuln5_AdminBuyPostCompletion.test.js
+1// test/Security/Vuln5_AdminBuyPostCompletion.test.js
 //
 // VULNERABILITY: TokenFactory.adminBuyTokens() does not check that the
 // property is still active (p.approved && !p.isCompleted).  After completeRaise()

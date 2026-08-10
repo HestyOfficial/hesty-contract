@@ -1,15 +1,15 @@
 // test/Security/Vuln1_BlacklistBypass.test.js
 //
-// VULNERABILITY: PropertyToken.transfer / transferFrom only check `to` for
-// blacklist/KYC — the sender (msg.sender in transfer, `from` in transferFrom)
-// is never validated.  A blacklisted holder can move tokens freely.
+// VULNERABILITY (FIXED): PropertyToken.transfer / transferFrom only checked
+// `to` for blacklist/KYC — the sender (msg.sender in transfer, `from` in
+// transferFrom) was never validated, letting a blacklisted holder move
+// tokens freely.
 //
-// Affected lines:
-//   PropertyToken.sol:178  transfer — modifiers: whenNotBlackListed(to), whenKYCApproved(to)
-//   PropertyToken.sol:201  transferFrom — same modifiers on `to` only
+// Fix applied: transfer() now also requires whenNotBlackListed(msg.sender);
+// transferFrom() now also requires whenNotBlackListed(from) and
+// whenKYCApproved(from).
 //
-// Fix: add whenNotBlackListed(msg.sender) to transfer and
-//      whenNotBlackListed(from) / whenKYCApproved(from) to transferFrom.
+// Affected lines: PropertyToken.sol transfer() / transferFrom()
 
 const { expect } = require("chai");
 const { ethers } = require("hardhat");
@@ -18,7 +18,7 @@ const {
   fundAndBuy, completeRaise, getPropertyToken,
 } = require("../Suite/helpers");
 
-describe("Vuln1 — Blacklist bypass in PropertyToken transfer", function () {
+describe("Vuln1 — Blacklist bypass in PropertyToken transfer (FIXED)", function () {
   let ctx, pt;
 
   beforeEach(async function () {
@@ -38,31 +38,23 @@ describe("Vuln1 — Blacklist bypass in PropertyToken transfer", function () {
 
   // ─── Part A: direct transfer() ────────────────────────────────────────────
 
-  describe("transfer() — sender blacklist not enforced", function () {
-    it("BUG: blacklisted holder can call transfer() and tokens move", async function () {
-      // Precondition: investor1 holds tokens
+  describe("transfer() — sender blacklist enforced", function () {
+    it("FIXED: blacklisted holder can no longer call transfer()", async function () {
       const balBefore = await pt.balanceOf(ctx.investor1.address);
       expect(balBefore).to.equal(ethers.parseEther("5"));
 
-      // Blacklist investor1 — intended to freeze their assets
       await ctx.hestyAC
         .connect(ctx.blacklistManager)
         .blacklistUser(ctx.investor1.address);
 
-      // Expected behaviour: transfer() should REVERT for a blacklisted sender.
-      // Actual behaviour:   it SUCCEEDS because only `to` is checked.
-      const transferAmt = ethers.parseEther("1");
       await expect(
-        pt.connect(ctx.investor1).transfer(ctx.investor2.address, transferAmt)
-      ).to.not.be.reverted; // <-- BUG: should revert with "Blacklisted"
+        pt.connect(ctx.investor1).transfer(ctx.investor2.address, ethers.parseEther("1"))
+      ).to.be.revertedWith("Blacklisted");
 
-      // Confirm tokens actually moved — the blacklist did nothing for the sender
-      const balAfter = await pt.balanceOf(ctx.investor1.address);
-      expect(balAfter).to.equal(balBefore - transferAmt);
+      expect(await pt.balanceOf(ctx.investor1.address)).to.equal(balBefore);
     });
 
-    it("CONTRAST: transfer() correctly blocks a blacklisted RECIPIENT", async function () {
-      // This shows the check IS working for `to`, just not for `from`
+    it("CONTRAST: transfer() still correctly blocks a blacklisted RECIPIENT", async function () {
       await ctx.hestyAC
         .connect(ctx.blacklistManager)
         .blacklistUser(ctx.investor2.address);
@@ -77,37 +69,28 @@ describe("Vuln1 — Blacklist bypass in PropertyToken transfer", function () {
 
   // ─── Part B: transferFrom() ────────────────────────────────────────────────
 
-  describe("transferFrom() — from-address blacklist not enforced", function () {
-    it("BUG: approved spender can drain a blacklisted holder via transferFrom()", async function () {
-      // investor1 pre-approves owner as spender
+  describe("transferFrom() — from-address blacklist/KYC enforced", function () {
+    it("FIXED: approved spender can no longer drain a blacklisted holder via transferFrom()", async function () {
       await pt
         .connect(ctx.investor1)
         .approve(ctx.owner.address, ethers.MaxUint256);
 
-      // investor1 is now blacklisted
       await ctx.hestyAC
         .connect(ctx.blacklistManager)
         .blacklistUser(ctx.investor1.address);
 
       const balBefore = await pt.balanceOf(ctx.investor1.address);
 
-      // Expected: transferFrom should REVERT because `from` is blacklisted.
-      // Actual:   it SUCCEEDS — `from` is never checked.
-      const transferAmt = ethers.parseEther("1");
       await expect(
         pt
           .connect(ctx.owner)
-          .transferFrom(ctx.investor1.address, ctx.investor2.address, transferAmt)
-      ).to.not.be.reverted; // <-- BUG: should revert with "Blacklisted"
+          .transferFrom(ctx.investor1.address, ctx.investor2.address, ethers.parseEther("1"))
+      ).to.be.revertedWith("Blacklisted");
 
-      // Tokens moved out of the "frozen" account
-      expect(await pt.balanceOf(ctx.investor1.address)).to.equal(
-        balBefore - transferAmt
-      );
+      expect(await pt.balanceOf(ctx.investor1.address)).to.equal(balBefore);
     });
 
-    it("BUG: a non-KYC holder's tokens can be transferred out via transferFrom()", async function () {
-      // investor1 pre-approves owner
+    it("FIXED: a non-KYC holder's tokens can no longer be transferred out via transferFrom()", async function () {
       await pt
         .connect(ctx.investor1)
         .approve(ctx.owner.address, ethers.MaxUint256);
@@ -115,19 +98,15 @@ describe("Vuln1 — Blacklist bypass in PropertyToken transfer", function () {
       // Revoke investor1's KYC (simulate regulatory de-registration)
       await ctx.hestyAC.connect(ctx.kycManager).revertUserKYC(ctx.investor1.address);
 
-      const transferAmt = ethers.parseEther("1");
+      const balBefore = await pt.balanceOf(ctx.investor2.address);
 
-      // Expected: REVERT because `from` lost KYC.
-      // Actual:   SUCCEEDS — transferFrom only checks KYC on `to`.
       await expect(
         pt
           .connect(ctx.owner)
-          .transferFrom(ctx.investor1.address, ctx.investor2.address, transferAmt)
-      ).to.not.be.reverted; // <-- BUG: should revert with "No KYC Made"
+          .transferFrom(ctx.investor1.address, ctx.investor2.address, ethers.parseEther("1"))
+      ).to.be.revertedWith("No KYC Made");
 
-      expect(await pt.balanceOf(ctx.investor2.address)).to.be.gt(
-        ethers.parseEther("5")
-      );
+      expect(await pt.balanceOf(ctx.investor2.address)).to.equal(balBefore);
     });
   });
 });
