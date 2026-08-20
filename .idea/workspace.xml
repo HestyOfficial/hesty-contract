@@ -6,6 +6,11 @@
   <component name="ChangeListManager">
     <list default="true" id="06f565da-713b-4260-86d1-d7cb322b4423" name="Default Changelist" comment="">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/contracts/TokenFactory.sol" beforeDir="false" afterPath="$PROJECT_DIR$/contracts/TokenFactory.sol" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/test/Security/Vuln1_BlacklistBypass.test.js" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/test/Security/Vuln2_CapBypass.test.js" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/test/Suite/PropertyToken.test.js" beforeDir="false" afterPath="$PROJECT_DIR$/test/Suite/PropertyToken.test.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/test/Suite/TokenFactory.test.js" beforeDir="false" afterPath="$PROJECT_DIR$/test/Suite/TokenFactory.test.js" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -13,7 +18,7 @@
     <option name="LAST_RESOLUTION" value="IGNORE" />
   </component>
   <component name="EmbeddingIndexingInfo">
-    <option name="cachedIndexableFilesCount" value="163" />
+    <option name="cachedIndexableFilesCount" value="162" />
     <option name="fileBasedEmbeddingIndicesEnabled" value="true" />
   </component>
   <component name="FileTemplateManagerImpl">
@@ -311,7 +316,9 @@
       <workItem from="1784126623339" duration="586000" />
       <workItem from="1784731605793" duration="2497000" />
       <workItem from="1785247392634" duration="25860000" />
-      <workItem from="1786286765504" duration="4576000" />
+      <workItem from="1786286765504" duration="5204000" />
+      <workItem from="1786528664567" duration="3570000" />
+      <workItem from="1786883174749" duration="5982000" />
     </task>
     <servers />
   </component>

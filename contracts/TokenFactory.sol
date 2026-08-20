@@ -93,9 +93,9 @@ Constants {
     struct PropertyInfo{
         uint256 price;          // Price for each property token
         uint256 amountToSell;   // Amount of tokens to sell, stored in wei (amount * 1 ether) —
-                                 // `raised` below is tracked in whole tokens, so any cap check
-                                 // must compare `raised` against `amountToSell / 1 ether`, not
-                                 // against amountToSell directly.
+                                 // `raised` below is tracked in whole tokens, so cap checks must
+                                 // compare `raised * 1 ether` against amountToSell (see buyTokens
+                                 // and adminBuyTokens).
         uint256 threshold;      // Amount necessary to proceed with investment
         uint256 raised;         // Amount of income tokens sold, in whole tokens (not wei)
         uint256 raiseDeadline;  // When the fundraising ends
@@ -302,11 +302,8 @@ Constants {
         require(p.raiseDeadline >= block.timestamp, "Raise expired");
         require(boughtTokensPrice >= minInvAmount, "Lower than min");
         require(property[id].approved && !property[id].isCompleted, "Property Not For Sale");
-        // CAVEAT: `raised` is whole tokens but `amountToSell` is wei (see PropertyInfo above),
-        // so this only actually blocks purchases once raised exceeds ~1e21 tokens — it does
-        // not enforce the intended per-property supply cap. See
-        // test/Security/Vuln2_CapBypass.test.js.
-        require(p.raised + amount <= p.amountToSell, "Too much raised");
+        // `raised` is whole tokens but `amountToSell` is wei — scale before comparing.
+        require((p.raised + amount) * 1 ether <= p.amountToSell, "Too much raised");
 
         // Calculate the investment fee and then get the total investment cost
         uint256 fee    = boughtTokensPrice * platformFeeBasisPoints / BASIS_POINTS;
@@ -475,7 +472,8 @@ Constants {
         // NOTE: unlike buyTokens(), this does not check p.approved/!p.isCompleted — a
         // funds manager can still call this after the raise has completed (see
         // test/Security/Vuln5_AdminBuyPostCompletion.test.js).
-        require(p.raised + amount <= p.amountToSell, "Too much raised");
+        // `raised` is whole tokens but `amountToSell` is wei — scale before comparing.
+        require((p.raised + amount) * 1 ether <= p.amountToSell, "Too much raised");
 
         // Calculate how much costs to buy tokens
         uint256 boughtTokensPrice = amount * p.price;

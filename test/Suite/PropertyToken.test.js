@@ -206,6 +206,13 @@ describe("PropertyToken", function () {
       ).to.be.revertedWith("Blacklisted");
     });
 
+    it("reverts if sender is blacklisted", async function () {
+      await ctx.hestyAC.connect(ctx.blacklistManager).blacklistUser(ctx.investor1.address);
+      await expect(
+        pt.connect(ctx.investor1).transfer(ctx.investor2.address, ethers.parseEther("1"))
+      ).to.be.revertedWith("Blacklisted");
+    });
+
     it("reverts if system is globally paused", async function () {
       await kycApprove(ctx, ctx.random);
       await ctx.hestyAC.connect(ctx.pauserManager).pause();
@@ -257,6 +264,24 @@ describe("PropertyToken", function () {
       await expect(
         pt.connect(ctx.owner).transferFrom(ctx.investor1.address, ctx.random.address, amt)
       ).to.be.revertedWith("Blacklisted");
+    });
+
+    it("reverts if `from` is blacklisted", async function () {
+      const amt = ethers.parseEther("1");
+      await pt.connect(ctx.investor1).approve(ctx.owner.address, amt);
+      await ctx.hestyAC.connect(ctx.blacklistManager).blacklistUser(ctx.investor1.address);
+      await expect(
+        pt.connect(ctx.owner).transferFrom(ctx.investor1.address, ctx.investor2.address, amt)
+      ).to.be.revertedWith("Blacklisted");
+    });
+
+    it("reverts if `from` is not KYC approved", async function () {
+      const amt = ethers.parseEther("1");
+      await pt.connect(ctx.investor1).approve(ctx.owner.address, amt);
+      await ctx.hestyAC.connect(ctx.kycManager).revertUserKYC(ctx.investor1.address);
+      await expect(
+        pt.connect(ctx.owner).transferFrom(ctx.investor1.address, ctx.investor2.address, amt)
+      ).to.be.revertedWith("No KYC Made");
     });
   });
 

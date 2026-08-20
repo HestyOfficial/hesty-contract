@@ -483,14 +483,42 @@ describe("TokenFactory", function () {
 
     it("raised tracks cumulative token purchases correctly", async function () {
       // amountToSell is stored as amount * 1e18 (for ERC20 parity), while raised
-      // is incremented by the raw token count from each buyTokens call.
-      // The "Too much raised" guard therefore only fires when raised exceeds
-      // amountToSell (= PROP.amount * 1e18), which requires astronomical input.
-      // This test verifies that raised increments correctly with each purchase.
+      // is incremented by the raw token count from each buyTokens call — buyTokens()
+      // scales `raised` back up by 1e18 before comparing against amountToSell.
       await fundAndBuy(ctx, ctx.investor1, 0, 3);
       await fundAndBuy(ctx, ctx.investor2, 0, 4);
       const prop = await ctx.tokenFactory.property(0);
       expect(prop.raised).to.equal(7); // 3 + 4
+    });
+
+    it("reverts when buying more than the property's amountToSell", async function () {
+      // PROP.amount = 1000 → amountToSell = 1000e18. Buying 1001 tokens must
+      // revert even though raised (whole tokens) is nowhere near 1e18-scale.
+      await kycApprove(ctx, ctx.investor1);
+      const OVER_BUY = PROP.amount + 1;
+      const cost  = OVER_BUY * PROP.tokenPrice;
+      const total = cost + Math.floor(cost * PLATFORM_FEE_BP / 10_000);
+      await ctx.eurc.connect(ctx.owner).mint(ctx.investor1.address, total * 2);
+      await ctx.eurc.connect(ctx.investor1).approve(ctx.tokenFactory.address, ethers.MaxUint256);
+      await expect(
+        ctx.tokenFactory.connect(ctx.investor1).buyTokens(
+          ctx.investor1.address, 0, OVER_BUY, ethers.ZeroAddress
+        )
+      ).to.be.revertedWith("Too much raised");
+    });
+
+    it("allows buying exactly up to the property's amountToSell", async function () {
+      await kycApprove(ctx, ctx.investor1);
+      const cost  = PROP.amount * PROP.tokenPrice;
+      const total = cost + Math.floor(cost * PLATFORM_FEE_BP / 10_000);
+      await ctx.eurc.connect(ctx.owner).mint(ctx.investor1.address, total * 2);
+      await ctx.eurc.connect(ctx.investor1).approve(ctx.tokenFactory.address, ethers.MaxUint256);
+      await expect(
+        ctx.tokenFactory.connect(ctx.investor1).buyTokens(
+          ctx.investor1.address, 0, PROP.amount, ethers.ZeroAddress
+        )
+      ).to.not.be.reverted;
+      expect((await ctx.tokenFactory.property(0)).raised).to.equal(PROP.amount);
     });
 
     it("multiple investors can buy from same property", async function () {
@@ -532,6 +560,14 @@ describe("TokenFactory", function () {
       await expect(
         ctx.tokenFactory.connect(ctx.fundsManager).adminBuyTokens(0, ctx.random.address, 5)
       ).to.be.revertedWith("No KYC Made");
+    });
+
+    it("reverts when allocating more than the property's amountToSell", async function () {
+      await expect(
+        ctx.tokenFactory
+          .connect(ctx.fundsManager)
+          .adminBuyTokens(0, ctx.investor1.address, PROP.amount + 1)
+      ).to.be.revertedWith("Too much raised");
     });
 
     it("reverts if deadline has passed", async function () {
