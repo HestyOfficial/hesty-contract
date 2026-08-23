@@ -344,6 +344,37 @@
     "inputs": [
       {
         "indexed": true,
+        "internalType": "uint256",
+        "name": "propertyId",
+        "type": "uint256"
+      },
+      {
+        "indexed": false,
+        "internalType": "address",
+        "name": "oldAsset",
+        "type": "address"
+      },
+      {
+        "indexed": false,
+        "internalType": "address",
+        "name": "newAsset",
+        "type": "address"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "newAmountNoIncome",
+        "type": "uint256"
+      }
+    ],
+    "name": "NoIncomeSupplyUpdated",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
         "internalType": "address",
         "name": "user",
         "type": "address"
@@ -488,6 +519,29 @@
       {
         "internalType": "uint256",
         "name": "raiseDeadline",
+        "type": "uint256"
+      }
+    ],
+    "name": "approveProperty",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "id",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "raiseDeadline",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "newAmountNoIncome",
         "type": "uint256"
       }
     ],
@@ -1005,6 +1059,21 @@
         "internalType": "address",
         "name": "assetNoIncome",
         "type": "address"
+      },
+      {
+        "internalType": "uint256",
+        "name": "amountNoIncome",
+        "type": "uint256"
+      },
+      {
+        "internalType": "string",
+        "name": "name",
+        "type": "string"
+      },
+      {
+        "internalType": "string",
+        "name": "symbol",
+        "type": "string"
       }
     ],
     "stateMutability": "view",

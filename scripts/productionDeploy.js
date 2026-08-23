@@ -6,7 +6,6 @@ async function main() {
   let tokenFactory;
   let eurc;
   let issuanceContract;
-  let referralSystem;
   let hestyRouter;
 
   const [owner] = await ethers.getSigners();
@@ -71,7 +70,7 @@ async function main() {
 
   tokenFactory = await ethers.deployContract(
     "TokenFactory",
-    [300, 100, "0x168090283962c5129A2CBc91E099369297f32437", 1, vAddress0],
+    [300, "0x168090283962c5129A2CBc91E099369297f32437", 1, vAddress0],
     signer
   );
   await tokenFactory.waitForDeployment();
@@ -86,15 +85,6 @@ async function main() {
   await eurc.waitForDeployment();
   const vAddress2 = eurc.address;
   console.log("Euro Circle:", vAddress2);
-
-  referralSystem = await ethers.deployContract(
-    "ReferralSystem",
-    ["0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42", vAddress0, vAddress],
-    signer
-  );
-  await referralSystem.waitForDeployment();
-  const vAddress3 = referralSystem.address;
-  console.log("ReferralSystem:", vAddress3);
 
   issuanceContract = await ethers.deployContract(
     "HestyAssetIssuance",
@@ -117,7 +107,7 @@ async function main() {
   // -------------------------------
   // INITIALIZATION
   // -------------------------------
-  const initTx = await tokenFactory.initialize(vAddress3, vAddress5, txOptions);
+  const initTx = await tokenFactory.initialize(vAddress5, txOptions);
   await initTx.wait();
 
   console.log("\x1b[32m%s\x1b[0m", "🚀 HESTY DEPLOY COMPLETE 🚀");

@@ -19,6 +19,10 @@ import {Constants} from "../Constants.sol";
 
     @author Pedro G. S. Ferreira
 */
+
+// NOT USED AT LAUNCH: ReferralSystem is not deployed/wired in as part of the
+// initial launch. It is kept in the repo for potential future use — treat it
+// as unaudited-for-production until it is actually integrated and deployed.
 contract ReferralSystem is ReentrancyGuard, IReferral, Constants {
 
     IHestyAccessControl public ctrHestyControl;                     // Hesty Global Access Control

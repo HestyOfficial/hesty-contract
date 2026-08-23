@@ -85,6 +85,7 @@ Constants {
     event                  CompleteRaise(uint256 propertyId);
     event                   RecoverFunds(address indexed user, uint256 propertyId);
     event                ApproveProperty(uint256 propertyId, uint256 newDeadline);
+    event      NoIncomeSupplyUpdated(uint256 indexed propertyId, address oldAsset, address newAsset, uint256 newAmountNoIncome);
     event            GetInvestmentTokens(address indexed user, uint256 propertyId);
     event              AddWhitelistToken(address token);
     event           RemoveWhitelistToken(address token);
@@ -114,6 +115,9 @@ Constants {
         // intentionally excluded from PropertyToken revenue sharing (a "common"/non-preferred
         // share class).
         address assetNoIncome;
+        uint256 amountNoIncome; // Supply of `assetNoIncome`, in whole tokens (not wei) — see approveProperty
+        string  name;           // Base name passed to createProperty, reused if assetNoIncome is redeployed
+        string  symbol;         // Base symbol passed to createProperty, reused if assetNoIncome is redeployed
 
     }
 
@@ -255,20 +259,21 @@ Constants {
             address(ctrHestyControl),
             ctrHestyControl.owner() );
 
-        property[propertyCounter++] = PropertyInfo( tokenPrice,
-                                                    amount * 1 ether,
-                                                    threshold,
-                                                    0,
-                                                    0,
-                                                    false,
-                                                    false,
-                                                    false,
-                                                    msg.sender,
-                                                    msg.sender,
-                                                    IERC20(paymentToken),
-                                                    newAsset,
-                                                    IERC20(revenueToken),
-                                                    newAssetNoIncome);
+        // Assigned field-by-field (rather than one PropertyInfo(...) literal) to avoid
+        // "stack too deep" — too many live locals for a single expression here.
+        PropertyInfo storage newProp = property[propertyCounter++];
+        newProp.price          = tokenPrice;
+        newProp.amountToSell   = amount * 1 ether;
+        newProp.threshold      = threshold;
+        newProp.owner          = msg.sender;
+        newProp.ownerExchAddr  = msg.sender;
+        newProp.paymentToken   = IERC20(paymentToken);
+        newProp.asset          = newAsset;
+        newProp.revenueToken   = IERC20(revenueToken);
+        newProp.assetNoIncome  = newAssetNoIncome;
+        newProp.amountNoIncome = amountNoIncome;
+        newProp.name           = name;
+        newProp.symbol         = symbol;
 
         ownersFeeBasisPoints[propertyCounter - 1] = listingTokenFee;
 
@@ -517,18 +522,55 @@ Constants {
     }
 
     /**
-        @dev     Approves property to start raise
+        @dev     Approves property to start raise, leaving the no-income token supply
+                 unchanged. See the 3-arg overload to also edit amountNoIncome.
         @dev     It emits an `ApproveProperty` event.
         @param   id Property Id
         @param   raiseDeadline when the raise will end
     */
     function approveProperty(uint256 id, uint256 raiseDeadline) external onlyAdmin{
+        approveProperty(id, raiseDeadline, property[id].amountNoIncome);
+    }
+
+    /**
+        @dev     Approves property to start raise. If `newAmountNoIncome` differs from the
+                 supply set at createProperty, the no-income ("Common") token is redeployed
+                 with the new supply and `assetNoIncome` is repointed at it — safe only because
+                 buyTokens requires `approved`, so nobody can hold the old token yet.
+        @dev     It emits an `ApproveProperty` event, and a `NoIncomeSupplyUpdated` event if
+                 the no-income supply was changed.
+        @param   id Property Id
+        @param   raiseDeadline when the raise will end
+        @param   newAmountNoIncome desired supply for the no-income token (pass the existing
+                 property[id].amountNoIncome to leave it unchanged)
+    */
+    function approveProperty(uint256 id, uint256 raiseDeadline, uint256 newAmountNoIncome) public onlyAdmin{
 
         require(!property[id].approved, "Already Approved");
         require(!deadProperty[id], "Already Canceled");
 
-        property[id].approved = true;
-        property[id].raiseDeadline = raiseDeadline;
+        PropertyInfo storage p = property[id];
+
+        if(newAmountNoIncome != p.amountNoIncome){
+
+            address oldAssetNoIncome = p.assetNoIncome;
+
+            address newAssetNoIncome = IIssuance(ctrHestyIssuance).createPropertyToken(
+                newAmountNoIncome,
+                address(p.revenueToken),
+                string.concat(p.name, " Common"),
+                string.concat(p.symbol, "C"),
+                address(ctrHestyControl),
+                ctrHestyControl.owner() );
+
+            p.assetNoIncome    = newAssetNoIncome;
+            p.amountNoIncome   = newAmountNoIncome;
+
+            emit NoIncomeSupplyUpdated(id, oldAssetNoIncome, newAssetNoIncome, newAmountNoIncome);
+        }
+
+        p.approved      = true;
+        p.raiseDeadline  = raiseDeadline;
 
         emit ApproveProperty(id, raiseDeadline);
     }

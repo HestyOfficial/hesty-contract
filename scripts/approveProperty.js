@@ -4,6 +4,9 @@ const { ethers } = require("hardhat");
 const TOKEN_FACTORY_ADDRESS = "0x7A5a6Da928c0c9333BDc929903da90b8D0B73D0D";
 const PROPERTY_ID           = "22";
 const RAISE_DEADLINE        = "1777610290"; // Unix timestamp (seconds)
+// Optional: new supply for the no-income ("Common") token, in whole tokens (not wei).
+// Leave unset to keep the amountNoIncome set at createProperty unchanged.
+const NEW_AMOUNT_NO_INCOME  = process.env.NEW_AMOUNT_NO_INCOME;
 
 async function main() {
   if (!TOKEN_FACTORY_ADDRESS) throw new Error("TOKEN_FACTORY_ADDRESS env var is required");
@@ -20,7 +23,14 @@ async function main() {
 
   console.log(`Approving property ${id.toString()} with deadline ${deadline.toString()} (${new Date(Number(deadline) * 1000).toISOString()})...`);
 
-  const tx = await tokenFactory.approveProperty(id, deadline);
+  let tx;
+  if (NEW_AMOUNT_NO_INCOME !== undefined) {
+    const newAmountNoIncome = BigInt(NEW_AMOUNT_NO_INCOME);
+    console.log(`Also updating amountNoIncome to ${newAmountNoIncome.toString()}...`);
+    tx = await tokenFactory["approveProperty(uint256,uint256,uint256)"](id, deadline, newAmountNoIncome);
+  } else {
+    tx = await tokenFactory.approveProperty(id, deadline);
+  }
   console.log("Tx sent:", tx.hash);
   await tx.wait();
   console.log("Property approved.");

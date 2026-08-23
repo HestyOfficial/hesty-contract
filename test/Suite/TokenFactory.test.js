@@ -291,6 +291,52 @@ describe("TokenFactory", function () {
         ctx.tokenFactory.connect(ctx.owner).approveProperty(0, FAR_FUTURE)
       ).to.be.revertedWith("Already Canceled");
     });
+
+    it("2-arg overload leaves amountNoIncome and assetNoIncome unchanged", async function () {
+      const before = await ctx.tokenFactory.property(0);
+      await ctx.tokenFactory.connect(ctx.owner).approveProperty(0, FAR_FUTURE);
+      const after = await ctx.tokenFactory.property(0);
+      expect(after.amountNoIncome).to.equal(before.amountNoIncome);
+      expect(after.assetNoIncome).to.equal(before.assetNoIncome);
+    });
+
+    it("3-arg overload with the same amountNoIncome is a no-op", async function () {
+      const before = await ctx.tokenFactory.property(0);
+      await ctx.tokenFactory
+        .connect(ctx.owner)
+        ["approveProperty(uint256,uint256,uint256)"](0, FAR_FUTURE, before.amountNoIncome);
+      const after = await ctx.tokenFactory.property(0);
+      expect(after.assetNoIncome).to.equal(before.assetNoIncome);
+    });
+
+    it("3-arg overload with a different amountNoIncome redeploys assetNoIncome with the new supply", async function () {
+      const before = await ctx.tokenFactory.property(0);
+      const NEW_AMOUNT_NO_INCOME = PROP.amountNoIncome * 2;
+
+      await expect(
+        ctx.tokenFactory
+          .connect(ctx.owner)
+          ["approveProperty(uint256,uint256,uint256)"](0, FAR_FUTURE, NEW_AMOUNT_NO_INCOME)
+      ).to.emit(ctx.tokenFactory, "NoIncomeSupplyUpdated");
+
+      const after = await ctx.tokenFactory.property(0);
+      expect(after.amountNoIncome).to.equal(NEW_AMOUNT_NO_INCOME);
+      expect(after.assetNoIncome).to.not.equal(before.assetNoIncome);
+
+      const PT = await ethers.getContractFactory("PropertyToken");
+      const newNoIncomeToken = PT.attach(after.assetNoIncome);
+      expect(await newNoIncomeToken.totalSupply()).to.equal(
+        ethers.parseEther(NEW_AMOUNT_NO_INCOME.toString())
+      );
+    });
+
+    it("non-admin cannot use the 3-arg overload to change amountNoIncome", async function () {
+      await expect(
+        ctx.tokenFactory
+          .connect(ctx.random)
+          ["approveProperty(uint256,uint256,uint256)"](0, FAR_FUTURE, PROP.amountNoIncome * 2)
+      ).to.be.revertedWith("Not Admin Manager");
+    });
   });
 
   // ─── cancelProperty ───────────────────────────────────────────────────────

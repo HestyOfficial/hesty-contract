@@ -6,7 +6,6 @@ async function main() {
   let tokenFactory;
   let eurc;
   let issuanceContract;
-  let referralSystem;
   let hestyRouter;
 
   [owner, addr1, addr2, ...addrs] = await ethers.getSigners();
@@ -17,7 +16,7 @@ async function main() {
   let vAddress0 = await hestyAccessControl.address;
   console.log("HestyAccessControl: " +  vAddress0)
 
-  tokenFactory = await ethers.deployContract("TokenFactory", [300, 100, "0x168090283962c5129A2CBc91E099369297f32437", 1, vAddress0]);
+  tokenFactory = await ethers.deployContract("TokenFactory", [300, "0x168090283962c5129A2CBc91E099369297f32437", 1, vAddress0]);
   await tokenFactory.waitForDeployment();
   let vAddress = await tokenFactory.address;
   console.log("TokenFactory: " + vAddress)
@@ -26,11 +25,6 @@ async function main() {
   await eurc.waitForDeployment();
   let vAddress2 = await eurc.address;
   console.log("Euro Circle: " + vAddress2)
-
-  referralSystem = await ethers.deployContract("ReferralSystem", [vAddress2, vAddress0, vAddress]);
-  await referralSystem.waitForDeployment();
-  let vAddress3 = await referralSystem.address;
-  console.log("ReferralSystem: " + vAddress3)
 
   issuanceContract = await ethers.deployContract("HestyAssetIssuance", [vAddress]);
   await issuanceContract.waitForDeployment();
@@ -42,7 +36,7 @@ async function main() {
   let vAddress4 = await hestyRouter.address;
   console.log("Hesty Router: " + vAddress4)
 
-  await tokenFactory.initialize(vAddress3, vAddress5);
+  await tokenFactory.initialize(vAddress5);
 
   await tokenFactory.addWhitelistedToken("0x808456652fdb597867f38412077A9182bf77359F");
 

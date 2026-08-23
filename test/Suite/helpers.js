@@ -107,8 +107,14 @@ async function createProperty(ctx, overrides = {}) {
   return propId;
 }
 
-async function approveProperty(ctx, propId, deadline = FAR_FUTURE) {
-  await ctx.tokenFactory.connect(ctx.owner).approveProperty(propId, deadline);
+async function approveProperty(ctx, propId, deadline = FAR_FUTURE, newAmountNoIncome) {
+  if (newAmountNoIncome === undefined) {
+    await ctx.tokenFactory.connect(ctx.owner).approveProperty(propId, deadline);
+  } else {
+    await ctx.tokenFactory
+      .connect(ctx.owner)
+      ["approveProperty(uint256,uint256,uint256)"](propId, deadline, newAmountNoIncome);
+  }
 }
 
 async function fundAndBuy(ctx, investor, propId, tokenAmt) {

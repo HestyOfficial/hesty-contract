@@ -6,11 +6,13 @@
   <component name="ChangeListManager">
     <list default="true" id="06f565da-713b-4260-86d1-d7cb322b4423" name="Default Changelist" comment="">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/contracts/Referral/ReferralSystem.sol" beforeDir="false" afterPath="$PROJECT_DIR$/contracts/Referral/ReferralSystem.sol" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/contracts/TokenFactory.sol" beforeDir="false" afterPath="$PROJECT_DIR$/contracts/TokenFactory.sol" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/test/Security/Vuln1_BlacklistBypass.test.js" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/test/Security/Vuln2_CapBypass.test.js" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/test/Suite/PropertyToken.test.js" beforeDir="false" afterPath="$PROJECT_DIR$/test/Suite/PropertyToken.test.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/test/Suite/TokenFactory.test.js" beforeDir="false" afterPath="$PROJECT_DIR$/test/Suite/TokenFactory.test.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/contracts/interfaces/IReferral.sol" beforeDir="false" afterPath="$PROJECT_DIR$/contracts/interfaces/IReferral.sol" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/data/abi/contracts/TokenFactory.sol/TokenFactory.json" beforeDir="false" afterPath="$PROJECT_DIR$/data/abi/contracts/TokenFactory.sol/TokenFactory.json" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/hardhat.config.js" beforeDir="false" afterPath="$PROJECT_DIR$/hardhat.config.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/scripts/deploy.js" beforeDir="false" afterPath="$PROJECT_DIR$/scripts/deploy.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/scripts/productionDeploy.js" beforeDir="false" afterPath="$PROJECT_DIR$/scripts/productionDeploy.js" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -18,7 +20,7 @@
     <option name="LAST_RESOLUTION" value="IGNORE" />
   </component>
   <component name="EmbeddingIndexingInfo">
-    <option name="cachedIndexableFilesCount" value="162" />
+    <option name="cachedIndexableFilesCount" value="158" />
     <option name="fileBasedEmbeddingIndicesEnabled" value="true" />
   </component>
   <component name="FileTemplateManagerImpl">
