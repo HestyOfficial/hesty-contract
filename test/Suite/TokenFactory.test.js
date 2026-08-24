@@ -259,8 +259,8 @@ describe("TokenFactory", function () {
       await createProperty(ctx);
     });
 
-    it("admin can approve a property with a future deadline", async function () {
-      await ctx.tokenFactory.connect(ctx.owner).approveProperty(0, FAR_FUTURE);
+    it("funds manager can approve a property with a future deadline", async function () {
+      await ctx.tokenFactory.connect(ctx.fundsManager).approveProperty(0, FAR_FUTURE, PROP.amountNoIncome);
       const prop = await ctx.tokenFactory.property(0);
       expect(prop.approved).to.equal(true);
       expect(prop.raiseDeadline).to.equal(FAR_FUTURE);
@@ -268,55 +268,44 @@ describe("TokenFactory", function () {
 
     it("emits ApproveProperty event", async function () {
       await expect(
-        ctx.tokenFactory.connect(ctx.owner).approveProperty(0, FAR_FUTURE)
+        ctx.tokenFactory.connect(ctx.fundsManager).approveProperty(0, FAR_FUTURE, PROP.amountNoIncome)
       ).to.emit(ctx.tokenFactory, "ApproveProperty").withArgs(0, FAR_FUTURE);
     });
 
-    it("non-admin cannot approve property", async function () {
+    it("non-funds-manager cannot approve property", async function () {
       await expect(
-        ctx.tokenFactory.connect(ctx.random).approveProperty(0, FAR_FUTURE)
-      ).to.be.revertedWith("Not Admin Manager");
+        ctx.tokenFactory.connect(ctx.random).approveProperty(0, FAR_FUTURE, PROP.amountNoIncome)
+      ).to.be.revertedWith("Not Funds Manager");
     });
 
     it("reverts if property is already approved", async function () {
-      await ctx.tokenFactory.connect(ctx.owner).approveProperty(0, FAR_FUTURE);
+      await ctx.tokenFactory.connect(ctx.fundsManager).approveProperty(0, FAR_FUTURE, PROP.amountNoIncome);
       await expect(
-        ctx.tokenFactory.connect(ctx.owner).approveProperty(0, FAR_FUTURE)
+        ctx.tokenFactory.connect(ctx.fundsManager).approveProperty(0, FAR_FUTURE, PROP.amountNoIncome)
       ).to.be.revertedWith("Already Approved");
     });
 
     it("reverts if property has been canceled", async function () {
       await ctx.tokenFactory.connect(ctx.owner).cancelProperty(0);
       await expect(
-        ctx.tokenFactory.connect(ctx.owner).approveProperty(0, FAR_FUTURE)
+        ctx.tokenFactory.connect(ctx.fundsManager).approveProperty(0, FAR_FUTURE, PROP.amountNoIncome)
       ).to.be.revertedWith("Already Canceled");
     });
 
-    it("2-arg overload leaves amountNoIncome and assetNoIncome unchanged", async function () {
+    it("passing the existing amountNoIncome leaves assetNoIncome unchanged", async function () {
       const before = await ctx.tokenFactory.property(0);
-      await ctx.tokenFactory.connect(ctx.owner).approveProperty(0, FAR_FUTURE);
+      await ctx.tokenFactory.connect(ctx.fundsManager).approveProperty(0, FAR_FUTURE, before.amountNoIncome);
       const after = await ctx.tokenFactory.property(0);
       expect(after.amountNoIncome).to.equal(before.amountNoIncome);
       expect(after.assetNoIncome).to.equal(before.assetNoIncome);
     });
 
-    it("3-arg overload with the same amountNoIncome is a no-op", async function () {
-      const before = await ctx.tokenFactory.property(0);
-      await ctx.tokenFactory
-        .connect(ctx.owner)
-        ["approveProperty(uint256,uint256,uint256)"](0, FAR_FUTURE, before.amountNoIncome);
-      const after = await ctx.tokenFactory.property(0);
-      expect(after.assetNoIncome).to.equal(before.assetNoIncome);
-    });
-
-    it("3-arg overload with a different amountNoIncome redeploys assetNoIncome with the new supply", async function () {
+    it("a different amountNoIncome redeploys assetNoIncome with the new supply", async function () {
       const before = await ctx.tokenFactory.property(0);
       const NEW_AMOUNT_NO_INCOME = PROP.amountNoIncome * 2;
 
       await expect(
-        ctx.tokenFactory
-          .connect(ctx.owner)
-          ["approveProperty(uint256,uint256,uint256)"](0, FAR_FUTURE, NEW_AMOUNT_NO_INCOME)
+        ctx.tokenFactory.connect(ctx.fundsManager).approveProperty(0, FAR_FUTURE, NEW_AMOUNT_NO_INCOME)
       ).to.emit(ctx.tokenFactory, "NoIncomeSupplyUpdated");
 
       const after = await ctx.tokenFactory.property(0);
@@ -330,12 +319,10 @@ describe("TokenFactory", function () {
       );
     });
 
-    it("non-admin cannot use the 3-arg overload to change amountNoIncome", async function () {
+    it("non-funds-manager cannot change amountNoIncome", async function () {
       await expect(
-        ctx.tokenFactory
-          .connect(ctx.random)
-          ["approveProperty(uint256,uint256,uint256)"](0, FAR_FUTURE, PROP.amountNoIncome * 2)
-      ).to.be.revertedWith("Not Admin Manager");
+        ctx.tokenFactory.connect(ctx.random).approveProperty(0, FAR_FUTURE, PROP.amountNoIncome * 2)
+      ).to.be.revertedWith("Not Funds Manager");
     });
   });
 
@@ -515,7 +502,7 @@ describe("TokenFactory", function () {
       const shortDeadline = (await ethers.provider.getBlock("latest")).timestamp + 10;
       await ctx.tokenFactory.connect(ctx.owner).cancelProperty(0); // re-use propId 0 slot by creating new
       await createProperty(ctx); // propId 1
-      await ctx.tokenFactory.connect(ctx.owner).approveProperty(1, shortDeadline);
+      await ctx.tokenFactory.connect(ctx.fundsManager).approveProperty(1, shortDeadline, PROP.amountNoIncome);
       await increaseTime(20);
       await kycApprove(ctx, ctx.investor1);
       await ctx.eurc.connect(ctx.owner).mint(ctx.investor1.address, 10000);
@@ -619,7 +606,7 @@ describe("TokenFactory", function () {
     it("reverts if deadline has passed", async function () {
       const shortDL = (await ethers.provider.getBlock("latest")).timestamp + 10;
       await createProperty(ctx); // propId 1
-      await ctx.tokenFactory.connect(ctx.owner).approveProperty(1, shortDL);
+      await ctx.tokenFactory.connect(ctx.fundsManager).approveProperty(1, shortDL, PROP.amountNoIncome);
       await increaseTime(20);
       await expect(
         ctx.tokenFactory.connect(ctx.fundsManager).adminBuyTokens(1, ctx.investor1.address, 5)
@@ -899,7 +886,7 @@ describe("TokenFactory", function () {
     it("investor can recover funds after deadline passes and threshold not met", async function () {
       await createProperty(ctx);
       const shortDL = (await ethers.provider.getBlock("latest")).timestamp + 100;
-      await ctx.tokenFactory.connect(ctx.owner).approveProperty(0, shortDL);
+      await ctx.tokenFactory.connect(ctx.fundsManager).approveProperty(0, shortDL, PROP.amountNoIncome);
       await fundAndBuy(ctx, ctx.investor1, 0, 2); // 200 < 500 threshold
 
       const invested = await ctx.tokenFactory.userInvested(ctx.investor1.address, 0);
@@ -916,7 +903,7 @@ describe("TokenFactory", function () {
     it("zeroes out user accounting after recovery", async function () {
       await createProperty(ctx);
       const shortDL = (await ethers.provider.getBlock("latest")).timestamp + 100;
-      await ctx.tokenFactory.connect(ctx.owner).approveProperty(0, shortDL);
+      await ctx.tokenFactory.connect(ctx.fundsManager).approveProperty(0, shortDL, PROP.amountNoIncome);
       await fundAndBuy(ctx, ctx.investor1, 0, 2);
       await increaseTime(200);
       await ctx.tokenFactory.recoverFundsInvested(ctx.investor1.address, 0);
@@ -928,7 +915,7 @@ describe("TokenFactory", function () {
     it("emits RecoverFunds event", async function () {
       await createProperty(ctx);
       const shortDL = (await ethers.provider.getBlock("latest")).timestamp + 100;
-      await ctx.tokenFactory.connect(ctx.owner).approveProperty(0, shortDL);
+      await ctx.tokenFactory.connect(ctx.fundsManager).approveProperty(0, shortDL, PROP.amountNoIncome);
       await fundAndBuy(ctx, ctx.investor1, 0, 2);
       await increaseTime(200);
       await expect(ctx.tokenFactory.recoverFundsInvested(ctx.investor1.address, 0))
@@ -958,7 +945,7 @@ describe("TokenFactory", function () {
     it("reverts if threshold was reached (even if deadline passed)", async function () {
       await createProperty(ctx);
       const shortDL = (await ethers.provider.getBlock("latest")).timestamp + 100;
-      await ctx.tokenFactory.connect(ctx.owner).approveProperty(0, shortDL);
+      await ctx.tokenFactory.connect(ctx.fundsManager).approveProperty(0, shortDL, PROP.amountNoIncome);
       await fundAndBuy(ctx, ctx.investor1, 0, 5); // meets threshold, 5*100=500>=500
       await increaseTime(200);
       await expect(
@@ -976,7 +963,7 @@ describe("TokenFactory", function () {
       await createProperty(ctx);
       const block    = await ethers.provider.getBlock("latest");
       baseDeadline   = block.timestamp + 30 * ONE_DAY;
-      await ctx.tokenFactory.connect(ctx.owner).approveProperty(0, baseDeadline);
+      await ctx.tokenFactory.connect(ctx.fundsManager).approveProperty(0, baseDeadline, PROP.amountNoIncome);
     });
 
     it("admin can extend the deadline within 15-day window", async function () {

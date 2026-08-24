@@ -216,7 +216,7 @@ describe("Token Factory - Comprehensive Tests", function () {
     beforeEach(async function () {
       await setupFullEnvironment();
       await createProperty();
-      await tokenFactory.approveProperty(0, 2937487238472834);
+      await tokenFactory.approveProperty(0, 2937487238472834, 1000000);
     });
 
     it("Buy tokens without referral", async function () {
@@ -266,7 +266,7 @@ describe("Token Factory - Comprehensive Tests", function () {
     beforeEach(async function () {
       await setupFullEnvironment();
       await createProperty();
-      await tokenFactory.approveProperty(0, 2937487238472834);
+      await tokenFactory.approveProperty(0, 2937487238472834, 1000000);
       await setupBuyerAndBuy(owner, 2, addr3.address);
     });
 
@@ -305,7 +305,7 @@ describe("Token Factory - Comprehensive Tests", function () {
     beforeEach(async function () {
       await setupFullEnvironment();
       await createProperty();
-      await tokenFactory.approveProperty(0, 2937487238472834);
+      await tokenFactory.approveProperty(0, 2937487238472834, 1000000);
       await setupBuyerAndBuy(owner, 2, addr3.address);
     });
 
@@ -456,7 +456,7 @@ describe("Token Factory - Comprehensive Tests", function () {
     it("Unapproved user cannot buy tokens", async function () {
       await setupFullEnvironment();
       await createProperty();
-      await tokenFactory.approveProperty(0, 2937487238472834);
+      await tokenFactory.approveProperty(0, 2937487238472834, 1000000);
       await token.mint(addr5.address, 100000);
       await token.connect(addr5).approve(tokenFactory.address, 100000);
       await expect(
@@ -467,7 +467,7 @@ describe("Token Factory - Comprehensive Tests", function () {
     it("KYC approved user can buy tokens", async function () {
       await setupFullEnvironment();
       await createProperty();
-      await tokenFactory.approveProperty(0, 2937487238472834);
+      await tokenFactory.approveProperty(0, 2937487238472834, 1000000);
       await setupBuyerAndBuy(addr5, 2);
     });
   });

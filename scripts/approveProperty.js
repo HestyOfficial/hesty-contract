@@ -21,16 +21,17 @@ async function main() {
   const id       = BigInt(PROPERTY_ID);
   const deadline = BigInt(RAISE_DEADLINE);
 
+  let newAmountNoIncome;
+  if (NEW_AMOUNT_NO_INCOME !== undefined) {
+    newAmountNoIncome = BigInt(NEW_AMOUNT_NO_INCOME);
+    console.log(`Also updating amountNoIncome to ${newAmountNoIncome.toString()}...`);
+  } else {
+    newAmountNoIncome = (await tokenFactory.property(id)).amountNoIncome;
+  }
+
   console.log(`Approving property ${id.toString()} with deadline ${deadline.toString()} (${new Date(Number(deadline) * 1000).toISOString()})...`);
 
-  let tx;
-  if (NEW_AMOUNT_NO_INCOME !== undefined) {
-    const newAmountNoIncome = BigInt(NEW_AMOUNT_NO_INCOME);
-    console.log(`Also updating amountNoIncome to ${newAmountNoIncome.toString()}...`);
-    tx = await tokenFactory["approveProperty(uint256,uint256,uint256)"](id, deadline, newAmountNoIncome);
-  } else {
-    tx = await tokenFactory.approveProperty(id, deadline);
-  }
+  const tx = await tokenFactory.approveProperty(id, deadline, newAmountNoIncome);
   console.log("Tx sent:", tx.hash);
   await tx.wait();
   console.log("Property approved.");

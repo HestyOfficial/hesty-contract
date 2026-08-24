@@ -186,7 +186,7 @@ describe("Token Factory", function () {
 
       expect(await tokenFactory.propertyCounter()).to.equal(1);
 
-      await tokenFactory.approveProperty(0, 2937487238472834);
+      await tokenFactory.approveProperty(0, 2937487238472834, 1000000);
 
       // Approve owner kyc to allow him to buy property token
       await hestyAccessControlCtr.connect(addr2).approveUserKYC(owner.address);
@@ -215,7 +215,7 @@ describe("Token Factory", function () {
 
       expect(await tokenFactory.propertyCounter()).to.equal(1);
 
-      await tokenFactory.approveProperty(0, 2937487238472834);
+      await tokenFactory.approveProperty(0, 2937487238472834, 1000000);
 
       // Approve owner kyc to allow him to buy property token
       await hestyAccessControlCtr.connect(addr2).approveUserKYC(owner.address);
@@ -244,7 +244,7 @@ describe("Token Factory", function () {
 
       expect(await tokenFactory.propertyCounter()).to.equal(1);
 
-      await tokenFactory.approveProperty(0, 2937487238472834);
+      await tokenFactory.approveProperty(0, 2937487238472834, 1000000);
 
       // Approve owner kyc to allow him to buy property token
       await hestyAccessControlCtr.connect(addr2).approveUserKYC(owner.address);
@@ -324,7 +324,7 @@ describe("Token Factory", function () {
 
       expect(await tokenFactory.propertyCounter()).to.equal(1);
 
-      await tokenFactory.approveProperty(0, 2937487238472834);
+      await tokenFactory.approveProperty(0, 2937487238472834, 1000000);
 
       // Approve owner kyc to allow him to buy property token
       await hestyAccessControlCtr.connect(addr2).approveUserKYC(owner.address);

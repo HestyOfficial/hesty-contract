@@ -90,7 +90,7 @@ describe("Integration: Failed Raise – Fund Recovery", function () {
     propId = await createProperty(ctx);
 
     const deadline = (await ethers.provider.getBlock("latest")).timestamp + SHORT_DEADLINE_SECS;
-    await ctx.tokenFactory.connect(ctx.owner).approveProperty(propId, deadline);
+    await ctx.tokenFactory.connect(ctx.fundsManager).approveProperty(propId, deadline, PROP.amountNoIncome);
 
     // investor1 buys 2 tokens (200 units) — below threshold of 500
     await kycApprove(ctx, ctx.investor1);
@@ -168,10 +168,10 @@ describe("Integration: Admin Cancel – Fund Recovery", function () {
   it("cannot approve a canceled property", async function () {
     await ctx.tokenFactory.connect(ctx.owner).cancelProperty(propId);
     await createProperty(ctx); // propId+1
-    await ctx.tokenFactory.connect(ctx.owner).approveProperty(propId + 1, 9_999_999_999);
+    await ctx.tokenFactory.connect(ctx.fundsManager).approveProperty(propId + 1, 9_999_999_999, PROP.amountNoIncome);
     // Try to approve the dead property
     await expect(
-      ctx.tokenFactory.connect(ctx.owner).approveProperty(propId, 9_999_999_999)
+      ctx.tokenFactory.connect(ctx.fundsManager).approveProperty(propId, 9_999_999_999, PROP.amountNoIncome)
     ).to.be.revertedWith("Already Canceled");
   });
 });
@@ -331,7 +331,7 @@ describe("Integration: Extend Raise then complete it", function () {
 
     const block      = await ethers.provider.getBlock("latest");
     const deadline   = block.timestamp + 30 * ONE_DAY;
-    await ctx.tokenFactory.connect(ctx.owner).approveProperty(propId, deadline);
+    await ctx.tokenFactory.connect(ctx.fundsManager).approveProperty(propId, deadline, PROP.amountNoIncome);
   });
 
   it("admin can extend deadline by up to 15 days", async function () {

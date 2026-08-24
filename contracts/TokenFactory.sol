@@ -522,17 +522,6 @@ Constants {
     }
 
     /**
-        @dev     Approves property to start raise, leaving the no-income token supply
-                 unchanged. See the 3-arg overload to also edit amountNoIncome.
-        @dev     It emits an `ApproveProperty` event.
-        @param   id Property Id
-        @param   raiseDeadline when the raise will end
-    */
-    function approveProperty(uint256 id, uint256 raiseDeadline) external onlyAdmin{
-        approveProperty(id, raiseDeadline, property[id].amountNoIncome);
-    }
-
-    /**
         @dev     Approves property to start raise. If `newAmountNoIncome` differs from the
                  supply set at createProperty, the no-income ("Common") token is redeployed
                  with the new supply and `assetNoIncome` is repointed at it — safe only because
@@ -544,7 +533,7 @@ Constants {
         @param   newAmountNoIncome desired supply for the no-income token (pass the existing
                  property[id].amountNoIncome to leave it unchanged)
     */
-    function approveProperty(uint256 id, uint256 raiseDeadline, uint256 newAmountNoIncome) public onlyAdmin{
+    function approveProperty(uint256 id, uint256 raiseDeadline, uint256 newAmountNoIncome) external onlyFundsManager{
 
         require(!property[id].approved, "Already Approved");
         require(!deadProperty[id], "Already Canceled");
