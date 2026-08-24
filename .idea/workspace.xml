@@ -6,15 +6,6 @@
   <component name="ChangeListManager">
     <list default="true" id="06f565da-713b-4260-86d1-d7cb322b4423" name="Default Changelist" comment="">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/contracts/TokenFactory.sol" beforeDir="false" afterPath="$PROJECT_DIR$/contracts/TokenFactory.sol" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/data/abi/contracts/TokenFactory.sol/TokenFactory.json" beforeDir="false" afterPath="$PROJECT_DIR$/data/abi/contracts/TokenFactory.sol/TokenFactory.json" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/scripts/approveProperty.js" beforeDir="false" afterPath="$PROJECT_DIR$/scripts/approveProperty.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/test/ClaudeGenerated/TokenFactory.test.js" beforeDir="false" afterPath="$PROJECT_DIR$/test/ClaudeGenerated/TokenFactory.test.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/test/Suite/Integration.test.js" beforeDir="false" afterPath="$PROJECT_DIR$/test/Suite/Integration.test.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/test/Suite/TokenFactory.test.js" beforeDir="false" afterPath="$PROJECT_DIR$/test/Suite/TokenFactory.test.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/test/Suite/helpers.js" beforeDir="false" afterPath="$PROJECT_DIR$/test/Suite/helpers.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/test/Unit/HestyRouter.test.js" beforeDir="false" afterPath="$PROJECT_DIR$/test/Unit/HestyRouter.test.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/test/Unit/TokenFactory.test.js" beforeDir="false" afterPath="$PROJECT_DIR$/test/Unit/TokenFactory.test.js" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />

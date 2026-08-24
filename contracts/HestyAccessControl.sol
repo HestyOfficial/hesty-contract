@@ -25,6 +25,8 @@ contract HestyAccessControl is IHestyAccessControl, AccessControlDefaultAdminRul
     mapping(address => bool)  public blackList;         // Store user Blacklist status
     mapping(address => bool)  private firstApproval;    // Store user Blacklist status
 
+    event RecoverETH(address indexed to, uint256 amount);
+
     constructor() AccessControlDefaultAdminRules(
         3 days,
         msg.sender // Explicit initial `DEFAULT_ADMIN_ROLE` holder
@@ -188,6 +190,20 @@ contract HestyAccessControl is IHestyAccessControl, AccessControlDefaultAdminRul
     */
     function setSponsorAmount(uint256 newAmount) external onlyAdminManager(msg.sender){
         initialSponsorAmount = newAmount;
+    }
+
+    /**
+        @dev    Recovers ETH deposited into this contract to fund KYC sponsorship
+                (see `receive()` / `approveUserKYC`). Lets an admin reclaim unused
+                balance, e.g. to rebalance or retire the sponsorship pool.
+        @param  to Address that will receive the recovered ETH
+        @param  amount Amount of ETH (in wei) to recover
+    */
+    function recoverETH(address payable to, uint256 amount) external onlyAdminManager(msg.sender){
+        (bool success, ) = to.call{ value: amount }("");
+        require(success, "Recovery Failed");
+
+        emit RecoverETH(to, amount);
     }
 
     /**======================================

@@ -299,6 +299,47 @@ describe("HestyAccessControl", function () {
     });
   });
 
+  // ─── recoverETH ───────────────────────────────────────────────────────────
+
+  describe("recoverETH", function () {
+    const DEPOSIT = ethers.parseEther("1");
+
+    beforeEach(async function () {
+      await owner.sendTransaction({ to: hestyAC.address, value: DEPOSIT });
+    });
+
+    it("admin can recover deposited ETH to an arbitrary address", async function () {
+      const before = await ethers.provider.getBalance(random.address);
+      await hestyAC.connect(owner).recoverETH(random.address, DEPOSIT);
+      expect(await ethers.provider.getBalance(random.address)).to.equal(before + DEPOSIT);
+      expect(await ethers.provider.getBalance(hestyAC.address)).to.equal(0);
+    });
+
+    it("admin can recover a partial amount", async function () {
+      const partial = DEPOSIT / 2n;
+      await hestyAC.connect(owner).recoverETH(random.address, partial);
+      expect(await ethers.provider.getBalance(hestyAC.address)).to.equal(DEPOSIT - partial);
+    });
+
+    it("emits RecoverETH event", async function () {
+      await expect(hestyAC.connect(owner).recoverETH(random.address, DEPOSIT))
+        .to.emit(hestyAC, "RecoverETH")
+        .withArgs(random.address, DEPOSIT);
+    });
+
+    it("non-admin cannot recover ETH", async function () {
+      await expect(
+        hestyAC.connect(random).recoverETH(random.address, DEPOSIT)
+      ).to.be.revertedWith("Not Admin Manager");
+    });
+
+    it("reverts if amount exceeds contract balance", async function () {
+      await expect(
+        hestyAC.connect(owner).recoverETH(random.address, DEPOSIT * 2n)
+      ).to.be.revertedWith("Recovery Failed");
+    });
+  });
+
   // ─── receive() ───────────────────────────────────────────────────────────
 
   describe("ETH receive", function () {
