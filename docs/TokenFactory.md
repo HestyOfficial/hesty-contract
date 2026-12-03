@@ -357,16 +357,6 @@ function claimInvestmentReturns(address user, uint256 id) external
 function recoverFundsInvested(address user, uint256 id) external
 ```
 
-### isRefClaimable
-
-```solidity
-function isRefClaimable(uint256 id) external view returns (bool)
-```
-
-_Checks if people can claim their referral share of a property
-        @param  id Property Id
-        @return If it is already possible to claim referral rewards_
-
 ### getPropertyInfo
 
 ```solidity

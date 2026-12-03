@@ -18,14 +18,6 @@ function distributeRevenue(uint256 id, uint256 amount) external
 
 Distribute Revenue through holders
 
-### isRefClaimable
-
-```solidity
-function isRefClaimable(uint256 id) external view returns (bool)
-```
-
-Return if it is already possible to claim referral revenue of a property
-
 ### getPropertyInfo
 
 ```solidity

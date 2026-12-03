@@ -63,7 +63,6 @@ describe("PropertyToken", function () {
       // TEN_POWER_FIFTEEN = 10^15
       const badAmount = 10n ** 15n;
       const Issuance  = await ethers.getContractFactory("HestyAssetIssuance");
-      const Referral  = await ethers.getContractFactory("ReferralSystem");
       // We cannot call createPropertyToken directly (only TokenFactory can)
       // Instead verify via issuance that HestyAssetIssuance enforces it
       const iss = await Issuance.deploy(ctx.tokenFactory.address);

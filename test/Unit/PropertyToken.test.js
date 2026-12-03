@@ -17,7 +17,7 @@ describe("Property Token", function () {
     await hestyAccessControlCtr.waitForDeployment();
 
     TokenFactory = await ethers.getContractFactory("TokenFactory");
-    tokenFactory = await TokenFactory.connect(owner).deploy(300, 100, owner.address, 1, hestyAccessControlCtr.address);
+    tokenFactory = await TokenFactory.connect(owner).deploy(300, owner.address, 1, hestyAccessControlCtr.address);
     await tokenFactory.waitForDeployment();
 
     Token = await ethers.getContractFactory("@openzeppelin/contracts/token/ERC20/presets/ERC20PresetMinterPauser.sol:ERC20PresetMinterPauser");

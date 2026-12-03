@@ -2,6 +2,16 @@ const { expect } = require("chai");
 const { ethers } = require("hardhat");
 
 describe("Token Factory", function () {
+  // Each test runs on a fresh chain snapshot: some tests move the clock far ahead
+  // (evm_mine with a timestamp), which would otherwise expire later tests' raises.
+  let chainSnapshot;
+  beforeEach(async function () {
+    chainSnapshot = await ethers.provider.send("evm_snapshot", []);
+  });
+  afterEach(async function () {
+    await ethers.provider.send("evm_revert", [chainSnapshot]);
+  });
+
   let PropertyFactory;
   let propertyFactory;
   let owner;
@@ -15,18 +25,17 @@ describe("Token Factory", function () {
     HestyAccessControl = await ethers.getContractFactory("HestyAccessControl");
     hestyAccessControlCtr = await HestyAccessControl.connect(owner).deploy();
     await hestyAccessControlCtr.waitForDeployment();
+    // approveProperty, adminBuyTokens, settle/reissue payouts need the funds manager role
+    await hestyAccessControlCtr.grantRole(await hestyAccessControlCtr.FUNDS_MANAGER(), owner.address);
 
     TokenFactory = await ethers.getContractFactory("TokenFactory");
-    tokenFactory = await TokenFactory.connect(owner).deploy(300, 100, owner.address, 1, hestyAccessControlCtr.address);
+    tokenFactory = await TokenFactory.connect(owner).deploy(300, owner.address, 1, hestyAccessControlCtr.address);
     await tokenFactory.waitForDeployment();
 
     Token = await ethers.getContractFactory("@openzeppelin/contracts/token/ERC20/presets/ERC20PresetMinterPauser.sol:ERC20PresetMinterPauser");
     token = await Token.connect(owner).deploy("name", "symbol");
     await token.waitForDeployment()
 
-    Referral = await ethers.getContractFactory("ReferralSystem");
-    referral = await Referral.connect(owner).deploy(token.address, hestyAccessControlCtr.address, tokenFactory.address);
-    await referral.waitForDeployment()
 
     Issuance = await ethers.getContractFactory("HestyAssetIssuance");
     issuance = await Issuance.connect(owner).deploy(tokenFactory.address);
@@ -67,12 +76,12 @@ describe("Token Factory", function () {
     expect(await tokenFactory.initialized()).to.equal(false);
 
     await expect(
-      tokenFactory.connect(propertyManager).initialize(referral.address, issuance.address)
+      tokenFactory.connect(propertyManager).initialize(issuance.address)
     ).to.be.revertedWith("Not Admin Manager");
 
     expect(await tokenFactory.initialized()).to.equal(false);
 
-    await tokenFactory.initialize(referral.address, issuance.address)
+    await tokenFactory.initialize(issuance.address)
 
     expect(await tokenFactory.initialized()).to.equal(true);
 
@@ -83,29 +92,13 @@ describe("Token Factory", function () {
 
   describe("Non initialized contract Variable/Getters values", function () {
 
-    it("ctrHestyControl, referralSystemCtr", async function () {
-
-      expect(await tokenFactory.ctrHestyControl()).to.equal(hestyAccessControlCtr.address);
-      expect(await tokenFactory.connect(addr2).ctrHestyControl()).to.equal(hestyAccessControlCtr.address);
-      expect(await tokenFactory.connect(propertyManager).ctrHestyControl()).to.equal(hestyAccessControlCtr.address);
-
-      //Not yet initialized so therefore address(0)
-      expect(await tokenFactory.referralSystemCtr()).to.equal("0x0000000000000000000000000000000000000000");
-
-      await tokenFactory.initialize(referral.address, issuance.address)
-
-      expect(await tokenFactory.connect(propertyManager).referralSystemCtr()).to.equal(referral.address);
-
-    });
-
     it("propertyCounter", async function () {
 
       expect(await tokenFactory.propertyCounter()).to.equal(0);
 
       //Not yet initialized so therefore address(0)
-      expect(await tokenFactory.referralSystemCtr()).to.equal("0x0000000000000000000000000000000000000000");
 
-      await tokenFactory.initialize(referral.address, issuance.address)
+      await tokenFactory.initialize(issuance.address)
 
       expect(await tokenFactory.connect(addr2).propertyCounter()).to.equal(0);
 
@@ -116,18 +109,10 @@ describe("Token Factory", function () {
       expect(await tokenFactory.minInvAmount()).to.equal(1);
 
       //Not yet initialized so therefore address(0)
-      expect(await tokenFactory.referralSystemCtr()).to.equal("0x0000000000000000000000000000000000000000");
 
-      await tokenFactory.initialize(referral.address, issuance.address)
+      await tokenFactory.initialize(issuance.address)
 
       expect(await tokenFactory.connect(addr2).minInvAmount()).to.equal(1);
-
-    });
-
-    it("Referral Related Variables", async function () {
-
-      expect(await tokenFactory.maxNumberOfReferrals()).to.equal(20);
-      expect(await tokenFactory.maxAmountOfRefRev()).to.equal(10000000000);
 
     });
 
@@ -136,9 +121,8 @@ describe("Token Factory", function () {
       expect(await tokenFactory.treasury()).to.equal(owner.address); //3%
 
       //Not yet initialized so therefore address(0)
-      expect(await tokenFactory.referralSystemCtr()).to.equal("0x0000000000000000000000000000000000000000");
 
-      await tokenFactory.initialize(referral.address, issuance.address)
+      await tokenFactory.initialize(issuance.address)
 
       expect(await tokenFactory.treasury()).to.equal(owner.address); //3%
 
@@ -146,7 +130,7 @@ describe("Token Factory", function () {
 
     it("Property", async function () {
 
-      await tokenFactory.initialize(referral.address, issuance.address)
+      await tokenFactory.initialize(issuance.address)
 
       await hestyAccessControlCtr.connect(addr2).approveUserKYC(propertyManager.address);
 
@@ -167,12 +151,11 @@ describe("Token Factory", function () {
 
   describe("Buy Tokens", function () {
 
-    it("Buy Tokens without referral", async function () {
+    it("Buy Tokens", async function () {
 
       //Not yet initialized so therefore address(0)
-      expect(await tokenFactory.referralSystemCtr()).to.equal("0x0000000000000000000000000000000000000000");
 
-      await tokenFactory.initialize(referral.address, issuance.address)
+      await tokenFactory.initialize(issuance.address)
 
       await hestyAccessControlCtr.connect(addr2).approveUserKYC(propertyManager.address);
 
@@ -195,46 +178,18 @@ describe("Token Factory", function () {
 
       await token.mint(owner.address, 10000);
 
-      await tokenFactory.buyTokens(owner.address,0, 2, "0x0000000000000000000000000000000000000000");
+      await tokenFactory.buyTokens(owner.address,0, 2);
 
 
     });
 
-    it("Buy Tokens with referral", async function () {
-
-      //Not yet initialized so therefore address(0)
-      expect(await tokenFactory.referralSystemCtr()).to.equal("0x0000000000000000000000000000000000000000");
-
-      await tokenFactory.initialize(referral.address, issuance.address)
-
-      await hestyAccessControlCtr.connect(addr2).approveUserKYC(propertyManager.address);
-
-      await tokenFactory.addWhitelistedToken(token.address);
-
-      await tokenFactory.connect(propertyManager).createProperty(1000000, 1000000, 1000, 4, 10000000,  token.address, token.address, "token", "TKN", hestyAccessControlCtr.address)
-
-      expect(await tokenFactory.propertyCounter()).to.equal(1);
-
-      await tokenFactory.approveProperty(0, 2937487238472834, 1000000);
-
-      // Approve owner kyc to allow him to buy property token
-      await hestyAccessControlCtr.connect(addr2).approveUserKYC(owner.address);
-
-      await token.approve(tokenFactory.address, 9);
-
-      await token.mint(owner.address, 10000);
-
-      await tokenFactory.buyTokens(owner.address,0, 2, addr3.address);
-
-    });
   })
 
   describe("Revenue Distribution", function () {
     beforeEach(async function () {
       //Not yet initialized so therefore address(0)
-      expect(await tokenFactory.referralSystemCtr()).to.equal("0x0000000000000000000000000000000000000000");
 
-      await tokenFactory.initialize(referral.address, issuance.address)
+      await tokenFactory.initialize(issuance.address)
 
       await hestyAccessControlCtr.connect(addr2).approveUserKYC(propertyManager.address);
 
@@ -253,7 +208,7 @@ describe("Token Factory", function () {
 
       await token.mint(owner.address, 10000);
 
-      await tokenFactory.buyTokens(owner.address,0, 2, addr3.address);
+      await tokenFactory.buyTokens(owner.address,0, 2);
     })
 
     it("DistributeRevenue", async function () {
@@ -312,9 +267,8 @@ describe("Token Factory", function () {
 
     beforeEach(async function () {
       //Not yet initialized so therefore address(0)
-      expect(await tokenFactory.referralSystemCtr()).to.equal("0x0000000000000000000000000000000000000000");
 
-      await tokenFactory.initialize(referral.address, issuance.address)
+      await tokenFactory.initialize(issuance.address)
 
       await hestyAccessControlCtr.connect(addr2).approveUserKYC(propertyManager.address);
 
@@ -333,15 +287,13 @@ describe("Token Factory", function () {
 
       await token.mint(owner.address, 10000);
 
-      await tokenFactory.buyTokens(owner.address,0, 2, addr3.address);
+      await tokenFactory.buyTokens(owner.address,0, 2);
     })
 
     it("recoverFundsInvested", async function () {
       await ethers.provider.send("evm_mine", [2937487238472844]);
 
       await tokenFactory.connect(addr4).recoverFundsInvested(addr4.address, 0)
-
-        expect(await tokenFactory.isRefClaimable(0)).to.equal(false);
 
 
     })
@@ -394,24 +346,6 @@ describe("Token Factory", function () {
 
     });
 
-    it("setMaxNumberOfReferrals", async function () {
-
-      await expect(
-        tokenFactory.connect(addr4).setMaxNumberOfReferrals(10000)
-      ).to.be.revertedWith("Not Admin Manager");
-
-    });
-
-
-    it("setMaxAmountOfRefRev", async function () {
-
-      await expect(
-        tokenFactory.connect(addr4).setMaxAmountOfRefRev(100000000)
-      ).to.be.revertedWith("Not Admin Manager");
-
-
-    });
-
     it("setTreasury", async function () {
 
       await expect(
@@ -429,27 +363,6 @@ describe("Token Factory", function () {
 
     });
 
-    it("setReferralContract", async function () {
-
-      Referral2 = await ethers.getContractFactory("ReferralSystem");
-      referral2 = await Referral2.connect(owner).deploy(token.address, hestyAccessControlCtr.address, tokenFactory.address);
-      await referral2.waitForDeployment()
-
-      await expect(
-        tokenFactory.setReferralContract("0x0000000000000000000000000000000000000000")
-      ).to.be.revertedWith("Not allowed");
-
-      await expect(
-        tokenFactory.connect(addr4).setReferralContract(referral2.address)
-      ).to.be.revertedWith("Not Admin Manager");
-
-      await expect(
-        tokenFactory.setReferralContract(referral2.address)
-      ).to.emit(tokenFactory, 'NewReferralSystemCtr')
-        .withArgs(referral2.address);
-
-    });
-
     it("setIssuanceContract", async function () {
 
       Issuance2 = await ethers.getContractFactory("HestyAssetIssuance");
@@ -461,13 +374,13 @@ describe("Token Factory", function () {
       ).to.be.revertedWith("Not allowed");
 
       await expect(
-        tokenFactory.connect(addr4).setIssuanceContract(referral2.address)
+        tokenFactory.connect(addr4).setIssuanceContract(issuance2.address)
       ).to.be.revertedWith("Not Admin Manager");
 
       await expect(
-        tokenFactory.setIssuanceContract(referral2.address)
+        tokenFactory.setIssuanceContract(issuance2.address)
       ).to.emit(tokenFactory, 'NewIssuanceContract')
-        .withArgs(referral2.address);
+        .withArgs(issuance2.address);
 
     });
 

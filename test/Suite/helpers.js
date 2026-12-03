@@ -56,13 +56,6 @@ async function deploySystem() {
   const issuance = await Issuance.connect(owner).deploy(tokenFactory.target);
   await issuance.waitForDeployment();
 
-  // ReferralSystem
-  const Referral = await ethers.getContractFactory("ReferralSystem");
-  const referral = await Referral.connect(owner).deploy(
-    eurc.target, hestyAC.target, tokenFactory.target
-  );
-  await referral.waitForDeployment();
-
   // HestyRouter
   const Router = await ethers.getContractFactory("HestyRouter");
   const router = await Router.connect(owner).deploy(tokenFactory.target, hestyAC.target);
@@ -86,7 +79,7 @@ async function deploySystem() {
   return {
     owner, treasury, propOwner, investor1, investor2,
     kycManager, fundsManager, pauserManager, blacklistManager, random,
-    hestyAC, eurc, tokenFactory, issuance, referral, router,
+    hestyAC, eurc, tokenFactory, issuance, router,
   };
 }
 
@@ -107,7 +100,14 @@ async function createProperty(ctx, overrides = {}) {
   return propId;
 }
 
-async function approveProperty(ctx, propId, deadline = FAR_FUTURE, newAmountNoIncome) {
+// Default raise window. Kept short (not FAR_FUTURE) because completeRaise only works once
+// the raise is closed (deadline passed or sold out) — see closeRaise().
+const DEFAULT_RAISE_WINDOW = 30 * ONE_DAY;
+
+async function approveProperty(ctx, propId, deadline, newAmountNoIncome) {
+  if (deadline === undefined) {
+    deadline = (await ethers.provider.getBlock("latest")).timestamp + DEFAULT_RAISE_WINDOW;
+  }
   if (newAmountNoIncome === undefined) {
     newAmountNoIncome = (await ctx.tokenFactory.property(propId)).amountNoIncome;
   }
@@ -123,12 +123,24 @@ async function fundAndBuy(ctx, investor, propId, tokenAmt) {
   await eurc.connect(owner).mint(investor.address, total * 2); // 2× buffer
   await eurc.connect(investor).approve(tokenFactory.address, ethers.MaxUint256);
   await tokenFactory.connect(investor).buyTokens(
-    investor.address, propId, tokenAmt, ethers.ZeroAddress
+    investor.address, propId, tokenAmt
   );
 }
 
+// Moves time past the raise deadline so completeRaise is allowed (no-op if already past).
+async function closeRaise(ctx, propId) {
+  const { raiseDeadline } = await ctx.tokenFactory.property(propId);
+  const now = (await ethers.provider.getBlock("latest")).timestamp;
+  if (BigInt(now) <= raiseDeadline) {
+    await ethers.provider.send("evm_setNextBlockTimestamp", [Number(raiseDeadline) + 1]);
+    await ethers.provider.send("evm_mine", []);
+  }
+}
+
+// completeRaise is permissionless; called from `random` to show no role is needed.
 async function completeRaise(ctx, propId) {
-  await ctx.tokenFactory.connect(ctx.owner).completeRaise(propId);
+  await closeRaise(ctx, propId);
+  await ctx.tokenFactory.connect(ctx.random).completeRaise(propId);
 }
 
 async function getPropertyToken(ctx, propId) {
@@ -154,6 +166,7 @@ module.exports = {
   createProperty,
   approveProperty,
   fundAndBuy,
+  closeRaise,
   completeRaise,
   getPropertyToken,
   increaseTime,

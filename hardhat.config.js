@@ -56,9 +56,8 @@ module.exports = {
       gasPrice: 300000000,
     },
     base: {
-      url: "https://base.llamarpc.com",
+      url: "https://mainnet.base.org",
       accounts: [process.env.ROPSTEN_PRIVATE_KEY],
-      gasPrice: 1000000000,
     },
     localhost: {
       url: "http://127.0.0.1:8545",

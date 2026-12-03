@@ -2,6 +2,16 @@ const { expect } = require("chai");
 const { ethers } = require("hardhat");
 
 describe("Hesty Router", function () {
+  // Each test runs on a fresh chain snapshot: some tests move the clock far ahead
+  // (evm_mine with a timestamp), which would otherwise expire later tests' raises.
+  let chainSnapshot;
+  beforeEach(async function () {
+    chainSnapshot = await ethers.provider.send("evm_snapshot", []);
+  });
+  afterEach(async function () {
+    await ethers.provider.send("evm_revert", [chainSnapshot]);
+  });
+
   let PropertyFactory;
   let propertyFactory;
   let owner;
@@ -15,18 +25,17 @@ describe("Hesty Router", function () {
     HestyAccessControl = await ethers.getContractFactory("HestyAccessControl");
     hestyAccessControlCtr = await HestyAccessControl.connect(owner).deploy();
     await hestyAccessControlCtr.waitForDeployment();
+    // approveProperty, adminBuyTokens, settle/reissue payouts need the funds manager role
+    await hestyAccessControlCtr.grantRole(await hestyAccessControlCtr.FUNDS_MANAGER(), owner.address);
 
     TokenFactory = await ethers.getContractFactory("TokenFactory");
-    tokenFactory = await TokenFactory.connect(owner).deploy(300, 100, owner.address, 1, hestyAccessControlCtr.address);
+    tokenFactory = await TokenFactory.connect(owner).deploy(300, owner.address, 1, hestyAccessControlCtr.address);
     await tokenFactory.waitForDeployment();
 
     Token = await ethers.getContractFactory("@openzeppelin/contracts/token/ERC20/presets/ERC20PresetMinterPauser.sol:ERC20PresetMinterPauser");
     token = await Token.connect(owner).deploy("name", "symbol");
     await token.waitForDeployment()
 
-    Referral = await ethers.getContractFactory("ReferralSystem");
-    referral = await Referral.connect(owner).deploy(token.address, hestyAccessControlCtr.address, tokenFactory.address);
-    await referral.waitForDeployment()
 
     Router = await ethers.getContractFactory("HestyRouter");
     router = await Router.connect(owner).deploy(tokenFactory.address, hestyAccessControlCtr.address);
@@ -76,9 +85,8 @@ describe("Hesty Router", function () {
 
     beforeEach(async function () {
       //Not yet initialized so therefore address(0)
-      expect(await tokenFactory.referralSystemCtr()).to.equal("0x0000000000000000000000000000000000000000");
 
-      await tokenFactory.initialize(referral.address, issuance.address)
+      await tokenFactory.initialize(issuance.address)
 
       await tokenFactory.addWhitelistedToken(token.address);
 
@@ -97,7 +105,7 @@ describe("Hesty Router", function () {
 
       await token.mint(owner.address, 10000);
 
-      await tokenFactory.buyTokens(owner.address, 0, 2, addr3.address);
+      await tokenFactory.buyTokens(owner.address, 0, 2);
     })
 
     it("adminDistribution", async function () {
