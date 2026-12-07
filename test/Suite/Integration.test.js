@@ -6,7 +6,7 @@ const { expect }  = require("chai");
 const { ethers }  = require("hardhat");
 const {
   deploySystem, kycApprove, createProperty, approveProperty,
-  fundAndBuy, completeRaise, getPropertyToken,
+  fundAndBuy, completeRaise, closeRaise, getPropertyToken,
   increaseTime, PROP, PLATFORM_FEE_BP, ONE_DAY,
 } = require("./helpers");
 
@@ -99,7 +99,7 @@ describe("Integration: Failed Raise – Fund Recovery", function () {
     await ctx.eurc.connect(ctx.owner).mint(ctx.investor1.address, (cost + fee) * 2);
     await ctx.eurc.connect(ctx.investor1).approve(ctx.tokenFactory.address, ethers.MaxUint256);
     await ctx.tokenFactory.connect(ctx.investor1).buyTokens(
-      ctx.investor1.address, propId, 2, ethers.ZeroAddress
+      ctx.investor1.address, propId, 2
     );
   });
 
@@ -202,9 +202,14 @@ describe("Integration: Off-chain Investment via HestyRouter", function () {
     expect(await ctx.tokenFactory.rightForTokens(ctx.investor1.address, propId)).to.equal(5);
   });
 
-  it("admin can complete raise after off-chain investment meets threshold", async function () {
-    // threshold = 5 * 100 = 500, raised * price = 5 * 100 = 500 ✓
-    await ctx.tokenFactory.connect(ctx.owner).completeRaise(propId);
+  it("off-chain allocations alone do not count toward the threshold (no funds in escrow)", async function () {
+    expect(await ctx.tokenFactory.fundsRaised(propId)).to.equal(0);
+    expect(await ctx.tokenFactory.thresholdMet(propId)).to.equal(false);
+  });
+
+  it("raise completes once on-chain funds meet the threshold", async function () {
+    await fundAndBuy(ctx, ctx.investor2, propId, 5); // 5 * 100 = 500 real funds
+    await completeRaise(ctx, propId);
     const prop = await ctx.tokenFactory.property(propId);
     expect(prop.isCompleted).to.equal(true);
   });
@@ -213,6 +218,7 @@ describe("Integration: Off-chain Investment via HestyRouter", function () {
     const pt = await getPropertyToken(ctx, propId);
     await ctx.tokenFactory.getInvestmentTokens(ctx.investor1.address, propId);
     expect(await pt.balanceOf(ctx.investor1.address)).to.equal(ethers.parseEther("5"));
+    await ctx.tokenFactory.getInvestmentTokens(ctx.investor2.address, propId); // on-chain buyer
   });
 
   it("admin can distribute revenue via router (adminDistribution)", async function () {
@@ -244,7 +250,7 @@ describe("Integration: Global Pause Enforcement", function () {
     await ctx.hestyAC.connect(ctx.pauserManager).pause();
     await expect(
       ctx.tokenFactory.connect(ctx.investor1).buyTokens(
-        ctx.investor1.address, propId, 2, ethers.ZeroAddress
+        ctx.investor1.address, propId, 2
       )
     ).to.be.revertedWith("All Hesty Paused");
   });
@@ -253,7 +259,7 @@ describe("Integration: Global Pause Enforcement", function () {
     await ctx.hestyAC.connect(ctx.pauserManager).pause();
     await ctx.hestyAC.connect(ctx.pauserManager).unpause();
     await ctx.tokenFactory.connect(ctx.investor1).buyTokens(
-      ctx.investor1.address, propId, 2, ethers.ZeroAddress
+      ctx.investor1.address, propId, 2
     );
     expect(await ctx.tokenFactory.rightForTokens(ctx.investor1.address, propId)).to.equal(2);
   });
@@ -290,7 +296,7 @@ describe("Integration: Blacklist Enforcement", function () {
     await ctx.hestyAC.connect(ctx.blacklistManager).blacklistUser(ctx.investor1.address);
     await expect(
       ctx.tokenFactory.connect(ctx.investor1).buyTokens(
-        ctx.investor1.address, propId, 2, ethers.ZeroAddress
+        ctx.investor1.address, propId, 2
       )
     ).to.be.revertedWith("Blacklisted");
   });
@@ -299,7 +305,7 @@ describe("Integration: Blacklist Enforcement", function () {
     await ctx.hestyAC.connect(ctx.blacklistManager).blacklistUser(ctx.investor1.address);
     await ctx.hestyAC.connect(ctx.blacklistManager).unBlacklistUser(ctx.investor1.address);
     await ctx.tokenFactory.connect(ctx.investor1).buyTokens(
-      ctx.investor1.address, propId, 2, ethers.ZeroAddress
+      ctx.investor1.address, propId, 2
     );
     expect(await ctx.tokenFactory.rightForTokens(ctx.investor1.address, propId)).to.equal(2);
   });

@@ -14,6 +14,12 @@ contract ITokenFactory tokenFactory
 contract IHestyAccessControl hestyAccessControl
 ```
 
+### pendingHestyAccessControl
+
+```solidity
+contract IHestyAccessControl pendingHestyAccessControl
+```
+
 ### NewTokenFactory
 
 ```solidity
@@ -24,6 +30,12 @@ event NewTokenFactory(address newFactory)
 
 ```solidity
 event NewHestyAccessControl(address newAccessControl)
+```
+
+### HestyAccessControlPending
+
+```solidity
+event HestyAccessControlPending(address newAccessControl)
 ```
 
 ### constructor
@@ -66,14 +78,22 @@ _Buy Tokens for users that paid in FIAT currency (EUR)
         @param  onBehalfOf The user address of who bought with FIAT
         @param  amount Amount of funds to distribute_
 
-### setHestyAccessControlCtr
+### proposeNewAccessControl
 
 ```solidity
-function setHestyAccessControlCtr(address newControl) external
+function proposeNewAccessControl(address newControl) external
 ```
 
 _Set Hesty Access Control Contract
         @param  newControl Hesty Access Control Contract_
+
+### confirmAccessControlChange
+
+```solidity
+function confirmAccessControlChange() external
+```
+
+Return Owner
 
 ### setNewTokenFactory
 

@@ -2,7 +2,7 @@
 pragma solidity 0.8.19;
 
 /**
-    @title   Hesty Referral Interface
+    @title   Hesty Asset Issuance Interface
     @author  Pedro G. S. Ferreira
  */
 interface IIssuance {

@@ -10,6 +10,18 @@ uint256 BASIS_POINTS
 
 Math Helper to get percentages amounts
 
+### MAX_FEE_POINTS
+
+```solidity
+uint256 MAX_FEE_POINTS
+```
+
+### EXTENDED_TIME
+
+```solidity
+uint256 EXTENDED_TIME
+```
+
 ### WAD
 
 ```solidity

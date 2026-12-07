@@ -21,10 +21,6 @@ Fees Charged By Hesty:
                                 meaning that the property owner will receive 900.000€ and Hesty 
                                    will receive 100.000€ 
 
-In addition, a referral fee may be charged but this only happens
-when a user was referenced by another user. In this case the fee is calculated
-and send to the ReferralSystem Contract.
-
 Fees are not immediately charged because in the case the threshhold is not reached for the raise
 all funds must be able to be claimed back by investors including all the fees charged.
 
@@ -98,10 +94,6 @@ This token overrides `transferFrom` and `transfer` functions in order to impleme
 a claim of the dividends until that moment accrued by token holders that will
 be part of the transfer
 
-## Referral System (contracts/Referral/ReferralSystem.sol)
-
-Stores the number of referral and all the related referral revenue a user has.
-
 ## Getting Started
 
 To use PropertyFactory, you will need an Web3 wallet and some tokens to pay for transaction fees. You can interact with the contract using a tool like [Metamask](https://metamask.io/).
@@ -129,9 +121,9 @@ To use PropertyFactory, you will need an Web3 wallet and some tokens to pay for 
 ## Usage
 
 1. Deploy the contract: `npx hardhat run scripts/deploy.js --network polygon-mumbai`
-2. Create a new property: `const tokenId = await tokenFactory.createProperty(amount, tokenPrice, threshold, payType, paymentToken, revenueToken, name,
-   symbol, admin)`
-3. Buy Property Tokens: `await tokenFactory.buyTokens(address buyer, propertyId, amount, referral)`
+2. Create a new property: `const tokenId = await tokenFactory.createProperty(amount, amountNoIncome, listingTokenFee, tokenPrice, threshold, paymentToken,
+   revenueToken, name, symbol)`
+3. Buy Property Tokens: `await tokenFactory.buyTokens(address buyer, propertyId, amount)`
 
 ##Faucets
 
@@ -174,5 +166,4 @@ The raise is completed and distribution of rewards is made through property toke
 4. Same as 3 but the investments are  made both onchain and offchain 
 5. Test a general pause of all contracts to check if there are any actions that can be made
     by users
-5. Check if platform earns the 3% from investments, the 10% from all the raised amount
-    and if referrals earned the 1% fee
+5. Check if platform earns the 3% from investments, and the 10% from all the raised amount

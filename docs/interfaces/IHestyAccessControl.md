@@ -2,6 +2,14 @@
 
 ## IHestyAccessControl
 
+### owner
+
+```solidity
+function owner() external view returns (address)
+```
+
+Return Owner
+
 ### onlyAdmin
 
 ```solidity
