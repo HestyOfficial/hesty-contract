@@ -26,7 +26,7 @@ describe("Token Factory - Comprehensive Tests", function () {
   async function createProperty() {
     await tokenFactory
       .connect(propertyManager)
-      .createProperty(1000000, 1000000, 1000, 4, 10000000, token.address, token.address, "token", "TKN", hestyAccessControlCtr.address);
+      .createProperty(1000000, 1000000, 1000, 4, 10000000, token.address, token.address, "token", "TKN");
   }
 
   async function setupBuyerAndBuy(buyer, amount) {
@@ -164,7 +164,7 @@ describe("Token Factory - Comprehensive Tests", function () {
       await hestyAccessControlCtr.connect(addr2).approveUserKYC(propertyManager.address);
       await expect(
         tokenFactory.connect(propertyManager).createProperty(
-          1000000, 1000000, 1000, 4, 10000000, token.address, token.address, "token", "TKN", hestyAccessControlCtr.address
+          1000000, 1000000, 1000, 4, 10000000, token.address, token.address, "token", "TKN"
         )
       ).to.be.reverted;
     });
@@ -185,7 +185,7 @@ describe("Token Factory - Comprehensive Tests", function () {
     it("Non-KYC user cannot create property", async function () {
       await expect(
         tokenFactory.connect(addr1).createProperty(
-          1000000, 1000000, 1000, 4, 10000000, token.address, token.address, "token", "TKN", hestyAccessControlCtr.address
+          1000000, 1000000, 1000, 4, 10000000, token.address, token.address, "token", "TKN"
         )
       ).to.be.reverted;
     });

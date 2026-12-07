@@ -94,7 +94,7 @@ async function createProperty(ctx, overrides = {}) {
   const p = { ...PROP, ...overrides };
   await tokenFactory.connect(propOwner).createProperty(
     p.amount, p.amountNoIncome, p.listingFee, p.tokenPrice, p.threshold,
-    eurc.address, eurc.address, p.name, p.symbol, hestyAC.address
+    eurc.address, eurc.address, p.name, p.symbol
   );
   const propId = Number(await tokenFactory.propertyCounter()) - 1;
   return propId;

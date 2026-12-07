@@ -92,7 +92,7 @@ describe("Hesty Router", function () {
 
       await hestyAccessControlCtr.connect(addr2).approveUserKYC(propertyManager.address);
 
-      await tokenFactory.connect(propertyManager).createProperty(1000000, 1000000, 1000, 4, 10000000, token.address, token.address, "token", "TKN", hestyAccessControlCtr.address)
+      await tokenFactory.connect(propertyManager).createProperty(1000000, 1000000, 1000, 4, 10000000, token.address, token.address, "token", "TKN")
 
       expect(await tokenFactory.propertyCounter()).to.equal(1);
 

@@ -7,8 +7,8 @@
 //
 // The raise stays locked until a funds manager records Monerium's final state (webhook):
 //   processed -> fees released to the treasury, raise closed
-//   rejected  -> 5-day window for the developer to give a new IBAN once; otherwise (or if
-//                rejected again) Hesty cancels and income token holders are refunded in EURe
+//   rejected  -> 5-day window for Hesty to resubmit once (same IBAN and amount); otherwise
+//                (or if rejected again) Hesty cancels and income token holders are refunded in EURe
 //   no final state within 30 days -> Hesty can cancel the same way
 
 const { expect } = require("chai");
@@ -40,7 +40,7 @@ describe("TokenFactory — Monerium payouts (EIP-1271)", function () {
   async function createEureProperty({ iban = IBAN } = {}) {
     await tf.connect(ctx.propOwner).createProperty(
       1000, 1000, 1000 /* 10% owners fee */, PRICE, THRESHOLD,
-      eure.target, eure.target, "Lisbon Flat", "LIS", ctx.hestyAC.target
+      eure.target, eure.target, "Lisbon Flat", "LIS"
     );
     const id = Number(await tf.propertyCounter()) - 1;
     if (iban) await tf.connect(ctx.owner).setOwnerIban(id, iban);
@@ -77,7 +77,7 @@ describe("TokenFactory — Monerium payouts (EIP-1271)", function () {
     ctx = await deploySystem();
     tf  = ctx.tokenFactory;
     OFFSET  = Number(await tf.ORDER_TIME_OFFSET());
-    WINDOW  = Number(await tf.IBAN_FIX_WINDOW());
+    WINDOW  = Number(await tf.RESUBMIT_WINDOW());
     TIMEOUT = Number(await tf.PAYOUT_TIMEOUT());
     const MockEURe = await ethers.getContractFactory("MockEURe");
     eure = await MockEURe.deploy();
@@ -130,7 +130,7 @@ describe("TokenFactory — Monerium payouts (EIP-1271)", function () {
   describe("developer IBAN", function () {
     it("rejects malformed IBANs", async function () {
       await tf.connect(ctx.propOwner).createProperty(
-        1000, 1000, 1000, PRICE, THRESHOLD, eure.target, eure.target, "X", "X", ctx.hestyAC.target);
+        1000, 1000, 1000, PRICE, THRESHOLD, eure.target, eure.target, "X", "X");
       for (const bad of [
         "PT50 0002 0123 1234 5678 9015 4", "pt50000201231234567890154", "PT5", "12AB000201231234567890154",
         "PT50000201231234567890155", // one digit wrong → checksum fails
@@ -143,7 +143,7 @@ describe("TokenFactory — Monerium payouts (EIP-1271)", function () {
 
     it("accepts valid IBANs from several countries (mod-97 checksum)", async function () {
       await tf.connect(ctx.propOwner).createProperty(
-        1000, 1000, 1000, PRICE, THRESHOLD, eure.target, eure.target, "X", "X", ctx.hestyAC.target);
+        1000, 1000, 1000, PRICE, THRESHOLD, eure.target, eure.target, "X", "X");
       for (const ok of [IBAN, IBAN2, "GB82WEST12345698765432", "FR1420041010050500013M02606",
                         "ES9121000418450200051332", "NL91ABNA0417164300", "MT84MALT011000012345MTLCAST001S"]) {
         await tf.connect(ctx.owner).setOwnerIban(0, ok);
@@ -153,7 +153,7 @@ describe("TokenFactory — Monerium payouts (EIP-1271)", function () {
 
     it("requires a Monerium token as payment token", async function () {
       await tf.connect(ctx.propOwner).createProperty(
-        1000, 1000, 1000, 100, 500, ctx.eurc.target, ctx.eurc.target, "X", "X", ctx.hestyAC.target);
+        1000, 1000, 1000, 100, 500, ctx.eurc.target, ctx.eurc.target, "X", "X");
       await expect(tf.connect(ctx.owner).setOwnerIban(0, IBAN)).to.be.revertedWith("Not a Monerium token");
     });
 
@@ -162,16 +162,30 @@ describe("TokenFactory — Monerium payouts (EIP-1271)", function () {
       await expect(tf.connect(ctx.owner).setOwnerIban(id, IBAN2)).to.be.revertedWith("Locked after approval");
     });
 
-    it("the developer (ownerExchAddr) can change it after approval", async function () {
-      const id = await createEureProperty();
-      await tf.connect(ctx.propOwner).setOwnerIban(id, IBAN2);
-      expect(await tf.ownerIban(id)).to.equal(IBAN2);
+    it("the developer (ownerExchAddr) can set it before approval", async function () {
+      await tf.connect(ctx.propOwner).createProperty(
+        1000, 1000, 1000, PRICE, THRESHOLD, eure.target, eure.target, "X", "X");
+      await tf.connect(ctx.propOwner).setOwnerIban(0, IBAN2);
+      expect(await tf.ownerIban(0)).to.equal(IBAN2);
     });
 
-    it("cannot be changed with setOwnerIban after completion", async function () {
+    it("nobody else can set it, even before approval", async function () {
+      await tf.connect(ctx.propOwner).createProperty(
+        1000, 1000, 1000, PRICE, THRESHOLD, eure.target, eure.target, "X", "X");
+      await expect(tf.connect(ctx.random).setOwnerIban(0, IBAN2)).to.be.reverted;
+    });
+
+    it("fixed at approval for everyone: the developer can't change it either", async function () {
+      const id = await createEureProperty();
+      await expect(tf.connect(ctx.propOwner).setOwnerIban(id, IBAN2)).to.be.revertedWith("Locked after approval");
+      await expect(tf.connect(ctx.propOwner).setOwnerIban(id, "")).to.be.revertedWith("Locked after approval");
+    });
+
+    it("can't be changed after completion", async function () {
       const id = await createEureProperty();
       await raiseAndComplete(id);
-      await expect(tf.connect(ctx.propOwner).setOwnerIban(id, IBAN2)).to.be.revertedWith("Already completed");
+      await expect(tf.connect(ctx.propOwner).setOwnerIban(id, IBAN2)).to.be.revertedWith("Locked after approval");
+      await expect(tf.connect(ctx.owner).setOwnerIban(id, IBAN2)).to.be.revertedWith("Locked after approval");
     });
   });
 
@@ -264,7 +278,7 @@ describe("TokenFactory — Monerium payouts (EIP-1271)", function () {
     });
 
     it("REQ2: no time-based reissue, requeue or on-chain claim exists anymore", async function () {
-      for (const fn of ["reissuePayoutOrder", "requeuePayoutOrder", "expirePayoutOrder", "claimPayoutOnChain", "reopenPayout"]) {
+      for (const fn of ["reissuePayoutOrder", "requeuePayoutOrder", "expirePayoutOrder", "reopenPayout"]) {
         expect(tf[fn], fn).to.equal(undefined);
       }
     });
@@ -321,11 +335,48 @@ describe("TokenFactory — Monerium payouts (EIP-1271)", function () {
       await tf.connect(ctx.fundsManager).confirmPayoutProcessed(id);
       expect(await eure.balanceOf(tf.target)).to.equal(await tf.totalHeld(eure.target));
     });
+
+    it("FIX: EURe sent directly to the contract (before or after the burn) can't block confirmation", async function () {
+      await eure.mint(tf.target, 1n); // donation before the burn
+      await eure.moneriumBurn(tf.target, order.amount);
+      await eure.mint(tf.target, E(1)); // donation after the burn
+      await expect(tf.connect(ctx.fundsManager).confirmPayoutProcessed(id)).to.emit(tf, "PayoutSettled");
+      expect(await tf.totalHeld(eure.target)).to.equal(0);
+      expect(await tf.liveOrderOf(eure.target)).to.equal(0);
+    });
+
+    it("FIX: a donation still doesn't count as a burn while the order wasn't executed", async function () {
+      await eure.mint(tf.target, E(1));
+      await expect(tf.connect(ctx.fundsManager).confirmPayoutProcessed(id)).to.be.revertedWith("Burn not detected");
+    });
+
+    it("FIX: a donation can't block cancellation or resubmission after a rejection", async function () {
+      await tf.connect(ctx.fundsManager).confirmPayoutRejected(id);
+      await eure.mint(tf.target, 1n);
+      await tf.connect(ctx.owner).resubmitPayout(id);
+      await tf.connect(ctx.fundsManager).confirmPayoutRejected(id);
+      await eure.mint(tf.target, 1n);
+      await increaseTime(WINDOW + 60);
+      await expect(tf.connect(ctx.owner).cancelFailedPayout(id)).to.emit(tf, "PayoutCancelled");
+    });
+
+    it("the next order still detects its own burn after a donation", async function () {
+      await eure.mint(tf.target, E(1));
+      await eure.moneriumBurn(tf.target, order.amount);
+      await tf.connect(ctx.fundsManager).confirmPayoutProcessed(id);
+      const id2 = await createEureProperty();
+      await invest(ctx.investor2, id2, 10);
+      await closeRaise(ctx, id2);
+      await tf.connect(ctx.random).completeRaise(id2);
+      await expect(tf.connect(ctx.fundsManager).confirmPayoutProcessed(id2)).to.be.revertedWith("Burn not detected");
+      await eure.moneriumBurn(tf.target, (await tf.payoutOrders(id2)).amount);
+      await expect(tf.connect(ctx.fundsManager).confirmPayoutProcessed(id2)).to.emit(tf, "PayoutSettled");
+    });
   });
 
   // ─── Rejected ─────────────────────────────────────────────────────────────
 
-  describe("confirmPayoutRejected and correctPayoutIban", function () {
+  describe("confirmPayoutRejected and resubmitPayout", function () {
     let id, order;
     beforeEach(async function () {
       id = await createEureProperty();
@@ -343,46 +394,53 @@ describe("TokenFactory — Monerium payouts (EIP-1271)", function () {
     });
 
     it("REQ2: a new order only after a recorded rejection", async function () {
-      await expect(tf.connect(ctx.propOwner).correctPayoutIban(id, IBAN2)).to.be.revertedWith("Not correctable");
+      await expect(tf.connect(ctx.owner).resubmitPayout(id)).to.be.revertedWith("Not resubmittable");
     });
 
-    it("the developer gives a new IBAN within the window: new order, same amount, new IBAN", async function () {
+    it("Hesty resubmits within the window: new order, same IBAN, same amount, new date", async function () {
       await tf.connect(ctx.fundsManager).confirmPayoutRejected(id);
-      await expect(tf.connect(ctx.propOwner).correctPayoutIban(id, IBAN2))
-        .to.emit(tf, "NewOwnerIban").withArgs(id, IBAN2)
-        .and.to.emit(tf, "PayoutOrderIssued");
+      const tx = await tf.connect(ctx.owner).resubmitPayout(id);
       const fresh = await tf.payoutOrders(id);
+      const message = `Send EUR ${fmtAmount(order.amount)} to ${IBAN} at ${fmtTs(fresh.timestamp)}`;
+      await expect(tx).to.emit(tf, "PayoutOrderIssued").withArgs(id, ethers.hashMessage(message), order.amount, message);
       expect(fresh.amount).to.equal(order.amount);
       expect(fresh.timestamp).to.be.gt(order.timestamp);
+      expect(fresh.hash).to.not.equal(order.hash);
       expect(fresh.rejectedAt).to.equal(0);
-      expect(fresh.ibanCorrected).to.equal(true);
-      expect(await tf.ownerIban(id)).to.equal(IBAN2);
+      expect(fresh.resubmitted).to.equal(true);
+      expect(await tf.ownerIban(id)).to.equal(IBAN);
       expect(await tf.isValidSignature(fresh.hash, "0x")).to.equal(MAGIC);
       expect(await tf.isValidSignature(order.hash, "0x")).to.equal(INVALID);
     });
 
-    it("only the developer, with a valid IBAN, within the window, and only once", async function () {
+    it("only a Hesty admin, and only once", async function () {
       await tf.connect(ctx.fundsManager).confirmPayoutRejected(id);
-      for (const who of [ctx.owner, ctx.fundsManager, ctx.random]) {
-        await expect(tf.connect(who).correctPayoutIban(id, IBAN2)).to.be.revertedWith("Not property owner");
+      for (const who of [ctx.propOwner, ctx.fundsManager, ctx.random]) {
+        await expect(tf.connect(who).resubmitPayout(id)).to.be.revertedWith("Not Admin Manager");
       }
-      await expect(tf.connect(ctx.propOwner).correctPayoutIban(id, "DE89370400440532013001")).to.be.revertedWith("Invalid IBAN");
-      await tf.connect(ctx.propOwner).correctPayoutIban(id, IBAN2);
-      await tf.connect(ctx.fundsManager).confirmPayoutRejected(id); // new IBAN rejected too
-      await expect(tf.connect(ctx.propOwner).correctPayoutIban(id, IBAN)).to.be.revertedWith("Not correctable");
+      await tf.connect(ctx.owner).resubmitPayout(id);
+      await expect(tf.connect(ctx.owner).resubmitPayout(id)).to.be.revertedWith("Not resubmittable"); // still live
+      await tf.connect(ctx.fundsManager).confirmPayoutRejected(id); // rejected again
+      await expect(tf.connect(ctx.owner).resubmitPayout(id)).to.be.revertedWith("Not resubmittable");
     });
 
-    it("the window closes after IBAN_FIX_WINDOW", async function () {
+    it("the window closes after RESUBMIT_WINDOW", async function () {
       await tf.connect(ctx.fundsManager).confirmPayoutRejected(id);
       await increaseTime(WINDOW + 60);
-      await expect(tf.connect(ctx.propOwner).correctPayoutIban(id, IBAN2)).to.be.revertedWith("Window closed");
+      await expect(tf.connect(ctx.owner).resubmitPayout(id)).to.be.revertedWith("Window closed");
+    });
+
+    it("the developer can't change the IBAN to redirect a resubmission", async function () {
+      await tf.connect(ctx.fundsManager).confirmPayoutRejected(id);
+      await expect(tf.connect(ctx.propOwner).setOwnerIban(id, IBAN2)).to.be.revertedWith("Locked after approval");
+      expect(tf.correctPayoutIban).to.equal(undefined);
     });
 
     it("REQ4: EURe burned before a rejection and minted back stays with this property, nobody picks", async function () {
       const held = await tf.totalHeld(eure.target);
       await eure.moneriumBurn(tf.target, order.amount); // burned...
       await tf.connect(ctx.fundsManager).confirmPayoutRejected(id); // ...then rejected
-      await expect(tf.connect(ctx.propOwner).correctPayoutIban(id, IBAN2)).to.be.revertedWith("Unsettled burn");
+      await expect(tf.connect(ctx.owner).resubmitPayout(id)).to.be.revertedWith("Unsettled burn");
       await increaseTime(WINDOW + 60);
       await expect(tf.connect(ctx.owner).cancelFailedPayout(id)).to.be.revertedWith("Unsettled burn");
       await eure.mint(tf.target, order.amount); // Monerium mints it back
@@ -395,6 +453,100 @@ describe("TokenFactory — Monerium payouts (EIP-1271)", function () {
       await tf.connect(ctx.fundsManager).confirmPayoutRejected(id);
       await eure.moneriumBurn(tf.target, order.amount);
       await expect(tf.connect(ctx.fundsManager).confirmPayoutProcessed(id)).to.emit(tf, "PayoutSettled");
+    });
+  });
+
+  // ─── On-chain withdrawal by the developer ─────────────────────────────────
+
+  describe("claimPayoutOnChain (developer withdraws a rejected payout on-chain)", function () {
+    let id, order;
+    beforeEach(async function () {
+      id = await createEureProperty();
+      await raiseAndComplete(id);
+      order = await tf.payoutOrders(id);
+    });
+
+    it("not possible while the order is live (Monerium may still pay it)", async function () {
+      await expect(tf.connect(ctx.propOwner).claimPayoutOnChain(id)).to.be.revertedWith("Not claimable");
+      await increaseTime(TIMEOUT + 60); // not even after the timeout without a final state
+      await expect(tf.connect(ctx.propOwner).claimPayoutOnChain(id)).to.be.revertedWith("Not claimable");
+    });
+
+    it("after a rejection: the whole share to the developer, fees to the treasury, slot freed", async function () {
+      await tf.connect(ctx.fundsManager).confirmPayoutRejected(id);
+      const share = await tf.propertyOwnerShare(id);
+      const fees  = (await tf.platformFee(id)) + (await tf.ownersPlatformFee(id));
+      const dev0 = await eure.balanceOf(ctx.propOwner.address);
+      const tre0 = await eure.balanceOf(ctx.treasury.address);
+      await expect(tf.connect(ctx.propOwner).claimPayoutOnChain(id))
+        .to.emit(tf, "PayoutClaimedOnChain").withArgs(id, ctx.propOwner.address, share);
+      expect(await eure.balanceOf(ctx.propOwner.address) - dev0).to.equal(share);
+      expect(await eure.balanceOf(ctx.treasury.address) - tre0).to.equal(fees);
+      expect(await tf.totalHeld(eure.target)).to.equal(0);
+      expect(await eure.balanceOf(tf.target)).to.equal(0);
+      expect(await tf.liveOrderOf(eure.target)).to.equal(0);
+      expect((await tf.payoutOrders(id)).settled).to.equal(true);
+      // Closed: nothing else can happen to it
+      await expect(tf.connect(ctx.propOwner).claimPayoutOnChain(id)).to.be.revertedWith("Not claimable");
+      await expect(tf.connect(ctx.owner).resubmitPayout(id)).to.be.revertedWith("Not resubmittable");
+      await expect(tf.connect(ctx.owner).cancelFailedPayout(id)).to.be.revertedWith("No live order");
+      await expect(tf.connect(ctx.fundsManager).confirmPayoutProcessed(id)).to.be.revertedWith("No live order");
+      await expect(tf.connect(ctx.investor1).claimRefund(id, 0)).to.be.revertedWith("Nothing to refund");
+    });
+
+    it("only the developer's receiver address, nobody else (Hesty included)", async function () {
+      await tf.connect(ctx.fundsManager).confirmPayoutRejected(id);
+      for (const who of [ctx.owner, ctx.fundsManager, ctx.investor1, ctx.random]) {
+        await expect(tf.connect(who).claimPayoutOnChain(id)).to.be.revertedWith("Not property owner");
+      }
+    });
+
+    it("the receiver address is fixed since completion: it can't be redirected after a rejection", async function () {
+      await tf.connect(ctx.fundsManager).confirmPayoutRejected(id);
+      await expect(tf.connect(ctx.propOwner).setNewPropertyOwnerReceiverAddress(id, ctx.random.address))
+        .to.be.revertedWith("Already completed");
+    });
+
+    it("only within the window after the rejection; after it Hesty can cancel instead", async function () {
+      await tf.connect(ctx.fundsManager).confirmPayoutRejected(id);
+      await expect(tf.connect(ctx.owner).cancelFailedPayout(id)).to.be.revertedWith("Not cancellable");
+      await increaseTime(WINDOW + 60);
+      await expect(tf.connect(ctx.propOwner).claimPayoutOnChain(id)).to.be.revertedWith("Window closed");
+      await tf.connect(ctx.owner).cancelFailedPayout(id);
+    });
+
+    it("not while EURe burned for the rejected order is still out (no double payment)", async function () {
+      await eure.moneriumBurn(tf.target, order.amount);
+      await tf.connect(ctx.fundsManager).confirmPayoutRejected(id);
+      await expect(tf.connect(ctx.propOwner).claimPayoutOnChain(id)).to.be.revertedWith("Unsettled burn");
+      await eure.mint(tf.target, order.amount);
+      await tf.connect(ctx.propOwner).claimPayoutOnChain(id);
+    });
+
+    it("also after a resubmitted order is rejected, within the new window", async function () {
+      await tf.connect(ctx.fundsManager).confirmPayoutRejected(id);
+      await tf.connect(ctx.owner).resubmitPayout(id);
+      await expect(tf.connect(ctx.propOwner).claimPayoutOnChain(id)).to.be.revertedWith("Not claimable"); // live again
+      await tf.connect(ctx.fundsManager).confirmPayoutRejected(id);
+      await tf.connect(ctx.propOwner).claimPayoutOnChain(id);
+    });
+
+    it("frees the slot for the next property in the queue", async function () {
+      const id2 = await createEureProperty();
+      await invest(ctx.investor2, id2, 10);
+      await closeRaise(ctx, id2);
+      await tf.connect(ctx.random).completeRaise(id2);
+      await tf.connect(ctx.fundsManager).confirmPayoutRejected(id);
+      await tf.connect(ctx.propOwner).claimPayoutOnChain(id);
+      await tf.connect(ctx.random).issueNextPayoutOrder(eure.target);
+      expect(await tf.liveOrderOf(eure.target)).to.equal(id2 + 1);
+      expect(await tf.totalHeld(eure.target)).to.equal(await eure.balanceOf(tf.target));
+    });
+
+    it("blocked while paused", async function () {
+      await tf.connect(ctx.fundsManager).confirmPayoutRejected(id);
+      await ctx.hestyAC.connect(ctx.pauserManager).pause();
+      await expect(tf.connect(ctx.propOwner).claimPayoutOnChain(id)).to.be.revertedWith("All Hesty Paused");
     });
   });
 
@@ -415,7 +567,7 @@ describe("TokenFactory — Monerium payouts (EIP-1271)", function () {
       await increaseTime(WINDOW + 60);
     }
 
-    it("not cancellable during the developer's window, only by an admin after it", async function () {
+    it("not cancellable during the resubmit window, only by an admin after it", async function () {
       await completeWith([[ctx.investor1, 10]]);
       await tf.connect(ctx.fundsManager).confirmPayoutRejected(id);
       await expect(tf.connect(ctx.owner).cancelFailedPayout(id)).to.be.revertedWith("Not cancellable");
@@ -426,11 +578,13 @@ describe("TokenFactory — Monerium payouts (EIP-1271)", function () {
       await expect(tf.connect(ctx.owner).cancelFailedPayout(id)).to.emit(tf, "PayoutCancelled").withArgs(id, paidFor(10));
     });
 
-    it("cancellable right away when the corrected IBAN is rejected too", async function () {
+    it("when the resubmitted order is rejected too, cancel waits for a new window (developer's chance to claim)", async function () {
       await completeWith([[ctx.investor1, 10]]);
       await tf.connect(ctx.fundsManager).confirmPayoutRejected(id);
-      await tf.connect(ctx.propOwner).correctPayoutIban(id, IBAN2);
+      await tf.connect(ctx.owner).resubmitPayout(id);
       await tf.connect(ctx.fundsManager).confirmPayoutRejected(id);
+      await expect(tf.connect(ctx.owner).cancelFailedPayout(id)).to.be.revertedWith("Not cancellable");
+      await increaseTime(WINDOW + 60);
       await tf.connect(ctx.owner).cancelFailedPayout(id);
     });
 

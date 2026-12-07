@@ -61,7 +61,7 @@ _Checks that hesty contracts are not all paused_
 ### constructor
 
 ```solidity
-constructor(address tokenManagerContract_, uint256 initialSupply_, string name_, string symbol_, address rewardAsset_, address ctrHestyControl_) public
+constructor(address tokenManagerContract_, uint256 initialSupply_, string name_, string symbol_, address rewardAsset_, address ctrHestyControl_, address owner) public
 ```
 
 _Mints initialSupply_ * 1 ether of tokens and transfers them

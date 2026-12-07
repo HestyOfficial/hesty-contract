@@ -25,6 +25,12 @@ mapping(address => bool) blackList
 Checks if user is blacklisted from operating on Hesty or with
         Hesty issued property tokens
 
+### RecoverETH
+
+```solidity
+event RecoverETH(address to, uint256 amount)
+```
+
 ### constructor
 
 ```solidity
@@ -171,6 +177,18 @@ function setSponsorAmount(uint256 newAmount) external
 _Set sponsor amount
         @param newAmount New sponsor amount_
 
+### recoverETH
+
+```solidity
+function recoverETH(address payable to, uint256 amount) external
+```
+
+_Recovers ETH deposited into this contract to fund KYC sponsorship
+                (see `receive()` / `approveUserKYC`). Lets an admin reclaim unused
+                balance, e.g. to rebalance or retire the sponsorship pool.
+        @param  to Address that will receive the recovered ETH
+        @param  amount Amount of ETH (in wei) to recover_
+
 ### paused
 
 ```solidity
@@ -181,6 +199,18 @@ _Returns Paused Status
         @dev This pause affects all tokens and in the future all
              the logic of the marketplace
         @return boolean Checks if contracts are paused_
+
+### owner
+
+```solidity
+function owner() public view returns (address)
+```
+
+### confirmAccessControlAdmin
+
+```solidity
+function confirmAccessControlAdmin(address router) external
+```
 
 ### receive
 

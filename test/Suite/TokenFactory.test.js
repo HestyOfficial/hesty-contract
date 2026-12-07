@@ -168,7 +168,7 @@ describe("TokenFactory", function () {
       await expect(
         ctx.tokenFactory.connect(ctx.propOwner).createProperty(
           PROP.amount, PROP.amountNoIncome, PROP.listingFee, PROP.tokenPrice, PROP.threshold,
-          ctx.eurc.address, ctx.eurc.address, PROP.name, PROP.symbol, ctx.hestyAC.address
+          ctx.eurc.address, ctx.eurc.address, PROP.name, PROP.symbol
         )
       ).to.emit(ctx.tokenFactory, "CreateProperty").withArgs(0);
     });
@@ -177,7 +177,7 @@ describe("TokenFactory", function () {
       await expect(
         ctx.tokenFactory.connect(ctx.random).createProperty(
           PROP.amount, PROP.amountNoIncome, PROP.listingFee, PROP.tokenPrice, PROP.threshold,
-          ctx.eurc.address, ctx.eurc.address, PROP.name, PROP.symbol, ctx.hestyAC.address
+          ctx.eurc.address, ctx.eurc.address, PROP.name, PROP.symbol
         )
       ).to.be.revertedWith("No KYC Made");
     });
@@ -189,7 +189,7 @@ describe("TokenFactory", function () {
       await expect(
         ctx.tokenFactory.connect(ctx.propOwner).createProperty(
           PROP.amount, PROP.amountNoIncome, PROP.listingFee, PROP.tokenPrice, PROP.threshold,
-          foreign.address, ctx.eurc.address, PROP.name, PROP.symbol, ctx.hestyAC.address
+          foreign.address, ctx.eurc.address, PROP.name, PROP.symbol
         )
       ).to.be.revertedWith("Invalid pay token");
     });
@@ -201,7 +201,7 @@ describe("TokenFactory", function () {
       await expect(
         ctx.tokenFactory.connect(ctx.propOwner).createProperty(
           PROP.amount, PROP.amountNoIncome, PROP.listingFee, PROP.tokenPrice, PROP.threshold,
-          ctx.eurc.address, foreign.address, PROP.name, PROP.symbol, ctx.hestyAC.address
+          ctx.eurc.address, foreign.address, PROP.name, PROP.symbol
         )
       ).to.be.revertedWith("Invalid pay token");
     });
@@ -210,7 +210,7 @@ describe("TokenFactory", function () {
       await expect(
         ctx.tokenFactory.connect(ctx.propOwner).createProperty(
           PROP.amount, PROP.amountNoIncome, 3000, PROP.tokenPrice, PROP.threshold,
-          ctx.eurc.address, ctx.eurc.address, PROP.name, PROP.symbol, ctx.hestyAC.address
+          ctx.eurc.address, ctx.eurc.address, PROP.name, PROP.symbol
         )
       ).to.be.revertedWith("Fee must be valid");
     });
@@ -220,7 +220,7 @@ describe("TokenFactory", function () {
       await expect(
         ctx.tokenFactory.connect(ctx.propOwner).createProperty(
           PROP.amount, PROP.amountNoIncome, PROP.listingFee, PROP.tokenPrice, PROP.threshold,
-          ctx.eurc.address, ctx.eurc.address, PROP.name, PROP.symbol, ctx.hestyAC.address
+          ctx.eurc.address, ctx.eurc.address, PROP.name, PROP.symbol
         )
       ).to.be.revertedWith("All Hesty Paused");
     });
@@ -230,7 +230,7 @@ describe("TokenFactory", function () {
       await expect(
         ctx.tokenFactory.connect(ctx.propOwner).createProperty(
           PROP.amount, PROP.amountNoIncome, PROP.listingFee, PROP.tokenPrice, PROP.threshold,
-          ctx.eurc.address, ctx.eurc.address, PROP.name, PROP.symbol, ctx.hestyAC.address
+          ctx.eurc.address, ctx.eurc.address, PROP.name, PROP.symbol
         )
       ).to.be.revertedWith("Blacklisted");
     });
@@ -1178,7 +1178,7 @@ describe("TokenFactory", function () {
       await createProperty(ctx);
       await expect(
         ctx.tokenFactory.connect(ctx.owner).setNewPropertyOwnerReceiverAddress(0, ctx.random.address)
-      ).to.emit(ctx.tokenFactory, "NewPropertyOwnerAddrReceiver").withArgs(ctx.random.address);
+      ).to.emit(ctx.tokenFactory, "NewPropertyOwnerAddrReceiver").withArgs(0, ctx.random.address);
       const prop = await ctx.tokenFactory.property(0);
       expect(prop.ownerExchAddr).to.equal(ctx.random.address);
     });

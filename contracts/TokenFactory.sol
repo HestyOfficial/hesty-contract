@@ -47,9 +47,10 @@ Constants {
     ///         with Monerium until ~ORDER_TIME_OFFSET after it is approved.
     uint256 public constant ORDER_TIME_OFFSET = 3 days;
 
-    /// @notice After Monerium rejects a payout, the developer has this long to give a new IBAN
-    ///         before Hesty can cancel the raise and refund the investors
-    uint256 public constant IBAN_FIX_WINDOW   = 5 days;
+    /// @notice After Monerium rejects a payout, for this long Hesty can resubmit it (same IBAN and
+    ///         amount) and the developer can withdraw it on-chain instead; only after it can
+    ///         Hesty cancel the raise and refund the investors
+    uint256 public constant RESUBMIT_WINDOW   = 5 days;
 
     /// @notice If Monerium gives no final state (processed / rejected) this long after an order
     ///         is approved, Hesty can cancel the raise and refund the investors
@@ -101,10 +102,12 @@ Constants {
         from Monerium's order.updated webhook (the contract can't see it):
           - processed: confirmPayoutProcessed() closes the order and only then releases the
             platform and owners fees to the treasury;
-          - rejected: confirmPayoutRejected(); the developer has IBAN_FIX_WINDOW to give a new
-            IBAN once (correctPayoutIban, same amount). Otherwise, or if the new IBAN is
-            rejected too, Hesty can cancel the raise (cancelFailedPayout) and every income
-            token holder is refunded in EURe (claimRefund);
+          - rejected: confirmPayoutRejected(). For RESUBMIT_WINDOW after each rejection, Hesty
+            can resubmit it once (resubmitPayout: same IBAN, fixed at approval, and same amount;
+            new date) and the developer can instead withdraw its share on-chain to ownerExchAddr
+            (claimPayoutOnChain; fees then go to the treasury). After the window, Hesty can
+            cancel the raise (cancelFailedPayout) and every income token holder is refunded in
+            EURe (claimRefund);
           - no final state within PAYOUT_TIMEOUT: Hesty can cancel the raise the same way.
         No investor refund or cancellation is possible before one of those.
 
@@ -119,14 +122,14 @@ Constants {
         Order states: queued   (amount > 0, hash == 0, !settled) - in payoutQueue[token]
                       live     (hash != 0, !settled, rejectedAt == 0) - approved, liveOrderOf[token]
                       rejected (hash != 0, !settled, rejectedAt > 0) - not approved, still holds the slot
-                      closed   (settled) - processed or cancelled
+                      closed   (settled) - processed, claimed on-chain or cancelled
     */
     struct PayoutOrder {
         uint256 amount;        // EURe (token units) in the order, a whole number of cents
         uint256 timestamp;     // Timestamp written in the (last issued) order message
         bytes32 hash;          // EIP-191 hash of the order message (approved while live, 0 while queued)
-        bool    settled;       // Closed: processed (confirmPayoutProcessed) or cancelled (cancelFailedPayout)
-        bool    ibanCorrected; // The developer already gave a new IBAN after a rejection (only once)
+        bool    settled;       // Closed: processed, claimed on-chain (claimPayoutOnChain) or cancelled
+        bool    resubmitted;   // Already resubmitted once after a rejection (resubmitPayout)
         uint256 rejectedAt;    // When Monerium's rejection was recorded (0 = not rejected)
     }
 
@@ -146,7 +149,7 @@ Constants {
     event                 CreateProperty(uint256 id);
     event           NewIssuanceContract(address newIssuanceCtr);
     event                    NewTreasury(address newTreasury);
-    event   NewPropertyOwnerAddrReceiver(address newAddress);
+    event   NewPropertyOwnerAddrReceiver(uint256 indexed propertyId, address newAddress);
     event                  NewInvestment(uint256 indexed propertyId, address investor, uint256 amount, uint256 amountSpent, uint256 date);
     event                 RevenuePayment(uint256 indexed propertyId, uint256 amount);
     event                 CancelProperty(uint256 propertyId);
@@ -169,6 +172,7 @@ Constants {
     event                 PayoutRejected(uint256 indexed propertyId, bytes32 hash);
     event                  PayoutSettled(uint256 indexed propertyId, bytes32 hash, uint256 amount);
     event                PayoutCancelled(uint256 indexed propertyId, uint256 refundPool);
+    event           PayoutClaimedOnChain(uint256 indexed propertyId, address to, uint256 amount);
     event                         Refund(address indexed user, uint256 indexed propertyId, uint256 tokens, uint256 amount);
     event           RemoveWhitelistToken(address token);
 
@@ -299,10 +303,16 @@ Constants {
     /**
         @dev    Issues a new property token
         @dev    It emits a `CreateProperty` event.
-        @param  amount The amount of tokens to issue
+        @param  amount The amount of income tokens to issue (whole tokens)
+        @param  amountNoIncome The amount of no-income ("Common") tokens to issue (whole tokens)
+        @param  listingTokenFee Owners fee charged by Hesty on the raise (in Basis Points)
         @param  tokenPrice Token Price
         @param  threshold Amount to reach in order to proceed to production
         @param  paymentToken Token that will be charged on every investment made
+        @param  revenueToken Token in which revenue is distributed to holders
+        @param  name Property token name
+        @param  symbol Property token symbol
+        @return Property id
     */
     function createProperty(
         uint256 amount,
@@ -313,8 +323,7 @@ Constants {
         address paymentToken,
         address revenueToken,
         string memory name,
-        string memory symbol,
-        address admin
+        string memory symbol
     ) external whenKYCApproved(msg.sender) onlyWhenInitialized whenNotAllPaused whenNotBlackListed returns(uint256) {
 
         require(tokensWhitelist[paymentToken] && tokensWhitelist[revenueToken], "Invalid pay token");
@@ -631,9 +640,12 @@ Constants {
 
     /**
         @dev    Records that Monerium executed the payout order (final state `processed`, from
-                Monerium's order.updated webhook). Only possible if this contract's balance is at
-                least `amount` short of what it owes, which is what Monerium's burn leaves behind;
-                as only one order per token is live, the shortfall can only be its burn.
+                Monerium's order.updated webhook). Only possible if this contract's balance is
+                short of what it owes: as only one order per token is live, a shortfall can only
+                be its burn. Any shortfall is accepted, not only a full `amount` one, so EURe sent
+                to this contract directly (which raises the balance) can't hide the burn and
+                block the order: a donation would have to be at least `amount` to hide it, and
+                it would then cover the order itself.
                 Closes the order and only now releases the raise: platform and owners fees go to
                 the treasury and the sub-cent dust to ownerExchAddr.
                 Also accepted for an order recorded as rejected (corrects a wrong report), still
@@ -647,7 +659,7 @@ Constants {
         address token = address(p.paymentToken);
 
         require(o.hash != bytes32(0) && !o.settled, "No live order");
-        require(IERC20(token).balanceOf(address(this)) + o.amount <= totalHeld[token], "Burn not detected");
+        require(IERC20(token).balanceOf(address(this)) < totalHeld[token], "Burn not detected");
 
         approvedHashes[o.hash] = false;
         liveOrderOf[token] = 0;
@@ -669,9 +681,9 @@ Constants {
         @dev    Records that Monerium rejected the payout order (final state `rejected`, from
                 Monerium's order.updated webhook) and revokes its approval. The order keeps the
                 token's live slot, so EURe Monerium burned before rejecting and mints back is
-                still attributed to this property. Opens IBAN_FIX_WINDOW for the developer to
-                give a new IBAN (correctPayoutIban); after it, Hesty can cancel the raise and
-                refund the investors (cancelFailedPayout).
+                still attributed to this property. Opens RESUBMIT_WINDOW for Hesty to resubmit
+                it (resubmitPayout); after it, Hesty can cancel the raise and refund the
+                investors (cancelFailedPayout).
         @param  id Property Id
     */
     function confirmPayoutRejected(uint256 id) external onlyFundsManager nonReentrant{
@@ -687,37 +699,63 @@ Constants {
     }
 
     /**
-        @dev    The developer (ownerExchAddr) gives a new IBAN for a rejected payout, within
-                IBAN_FIX_WINDOW of the rejection and only once. A new order for the same amount
-                is approved for the new IBAN. Refused while EURe burned for the rejected order
-                hasn't been minted back yet.
-        @param  id   Property Id
-        @param  iban New IBAN, uppercase without spaces
+        @dev    Hesty (admin) resubmits a rejected payout, within RESUBMIT_WINDOW of the rejection
+                and only once: a new order for the same IBAN (fixed at approval) and the same
+                amount, with a new date (Monerium rejects repeated messages). Refused while EURe
+                burned for the rejected order hasn't been minted back yet.
+        @param  id Property Id
     */
-    function correctPayoutIban(uint256 id, string calldata iban) external nonReentrant whenNotAllPaused{
+    function resubmitPayout(uint256 id) external onlyAdmin nonReentrant{
 
         PayoutOrder storage o = payoutOrders[id];
         address token = address(property[id].paymentToken);
 
-        require(msg.sender == property[id].ownerExchAddr, "Not property owner");
-        require(o.rejectedAt != 0 && !o.settled && !o.ibanCorrected, "Not correctable");
-        require(block.timestamp <= o.rejectedAt + IBAN_FIX_WINDOW, "Window closed");
-        require(MoneriumOrder.isValidIban(iban), "Invalid IBAN");
+        require(o.rejectedAt != 0 && !o.settled && !o.resubmitted, "Not resubmittable");
+        require(block.timestamp <= o.rejectedAt + RESUBMIT_WINDOW, "Window closed");
         require(IERC20(token).balanceOf(address(this)) >= totalHeld[token], "Unsettled burn");
 
-        ownerIban[id]   = iban;
-        o.ibanCorrected = true;
-        o.rejectedAt    = 0;
-        emit NewOwnerIban(id, iban);
+        o.resubmitted = true;
+        o.rejectedAt  = 0;
 
         _issuePayoutOrder(id, token);
     }
 
     /**
+        @dev    The developer (ownerExchAddr) withdraws a rejected payout on-chain instead of
+                through Monerium: within RESUBMIT_WINDOW of the rejection, the whole owner share
+                is transferred in EURe to ownerExchAddr (fixed since completion) and the fees
+                are released to the treasury, as if processed. Refused while EURe burned for the
+                rejected order hasn't been minted back yet (it would be paid twice otherwise).
+        @param  id Property Id
+    */
+    function claimPayoutOnChain(uint256 id) external nonReentrant whenNotAllPaused{
+
+        PayoutOrder  storage o = payoutOrders[id];
+        PropertyInfo storage p = property[id];
+        address token = address(p.paymentToken);
+
+        require(msg.sender == p.ownerExchAddr, "Not property owner");
+        require(o.rejectedAt != 0 && !o.settled, "Not claimable");
+        require(block.timestamp <= o.rejectedAt + RESUBMIT_WINDOW, "Window closed");
+        require(IERC20(token).balanceOf(address(this)) >= totalHeld[token], "Unsettled burn");
+
+        liveOrderOf[token] = 0;
+        o.settled = true;
+
+        _payFees(id, p);
+        uint256 share = propertyOwnerShare[id];
+        propertyOwnerShare[id] = 0;
+        totalHeld[token] -= share;
+        SafeERC20.safeTransfer(p.paymentToken, msg.sender, share);
+
+        emit PayoutClaimedOnChain(id, msg.sender, share);
+    }
+
+    /**
         @dev    Cancels a completed raise whose Monerium payout failed, and opens refunds for the
                 property token holders (claimRefund). Only Hesty (admin), and only when:
-                  - the payout was rejected and the developer didn't correct the IBAN within
-                    IBAN_FIX_WINDOW, or the corrected IBAN was rejected too; or
+                  - the payout was rejected and RESUBMIT_WINDOW has passed since, without it
+                    being resubmitted or withdrawn on-chain by the developer; or
                   - Monerium gave no final state PAYOUT_TIMEOUT after the order was issued;
                 and no EURe of it is burned (a burn means it is being paid: confirm it instead).
                 Everything investors paid for the raise is still here (fees are only released on
@@ -735,7 +773,7 @@ Constants {
         require(o.hash != bytes32(0) && !o.settled, "No live order");
         require(
             o.rejectedAt != 0
-                ? (o.ibanCorrected || block.timestamp > o.rejectedAt + IBAN_FIX_WINDOW)
+                ? block.timestamp > o.rejectedAt + RESUBMIT_WINDOW
                 : block.timestamp >= o.timestamp - ORDER_TIME_OFFSET + PAYOUT_TIMEOUT,
             "Not cancellable"
         );
@@ -958,28 +996,27 @@ Constants {
             ctrHestyControl.onlyAdmin(msg.sender);
             require(!property[id].approved, "Locked after approval");
         }
-        require( newAddress != address(0), "Address must be valid");
+        // Not this contract: EURe sent here would have no owner and could hide a Monerium burn
+        require( newAddress != address(0) && newAddress != address(this), "Address must be valid");
         require(!property[id].isCompleted, "Already completed");
         property[id].ownerExchAddr = newAddress;
 
-        emit NewPropertyOwnerAddrReceiver(newAddress);
+        emit NewPropertyOwnerAddrReceiver(id, newAddress);
     }
 
     /**
         @dev    Sets the developer IBAN Monerium pays out to when the raise completes.
-                Same lock as the payout address: a Hesty admin only before approval, after
-                that only the current receiver (ownerExchAddr). Empty string = no Monerium
-                payout (share is transferred on-chain to ownerExchAddr).
+                Set by a Hesty admin or the receiver (ownerExchAddr), only before approval:
+                the IBAN is fixed at project approval for everyone, developer included.
+                Empty string = no Monerium payout (share is transferred on-chain to ownerExchAddr).
         @param  id Property Id
         @param  iban IBAN, uppercase without spaces (e.g. "PT50000201231234567890154")
     */
     function setOwnerIban(uint256 id, string calldata iban) external{
 
-        if(msg.sender != property[id].ownerExchAddr){
-            ctrHestyControl.onlyAdmin(msg.sender);
-            require(!property[id].approved, "Locked after approval");
-        }
-        require(!property[id].isCompleted, "Already completed");
+        if(msg.sender != property[id].ownerExchAddr) ctrHestyControl.onlyAdmin(msg.sender);
+        // Approval comes before completion, so this also covers completed raises
+        require(!property[id].approved, "Locked after approval");
         if(bytes(iban).length > 0){
             require(MoneriumOrder.isValidIban(iban), "Invalid IBAN");
             require(moneriumTokens[address(property[id].paymentToken)], "Not a Monerium token");

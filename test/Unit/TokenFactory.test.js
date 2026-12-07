@@ -136,7 +136,7 @@ describe("Token Factory", function () {
 
       await tokenFactory.addWhitelistedToken(token.address);
 
-      await tokenFactory.connect(propertyManager).createProperty(1000000, 1000000, 1000, 4, 10000000,  token.address, token.address, "token", "TKN", hestyAccessControlCtr.address)
+      await tokenFactory.connect(propertyManager).createProperty(1000000, 1000000, 1000, 4, 10000000,  token.address, token.address, "token", "TKN")
 
       expect(await tokenFactory.propertyCounter()).to.equal(1);
 
@@ -165,7 +165,7 @@ describe("Token Factory", function () {
         issuance.createPropertyToken(1000000, token.address, "token", "TKN", hestyAccessControlCtr.address, addr1.address)
       ).to.be.revertedWith("Not TokenFactory");
 
-      await tokenFactory.connect(propertyManager).createProperty(1000000, 1000000, 1000, 4, 10000000, token.address, token.address, "token", "TKN", hestyAccessControlCtr.address)
+      await tokenFactory.connect(propertyManager).createProperty(1000000, 1000000, 1000, 4, 10000000, token.address, token.address, "token", "TKN")
 
       expect(await tokenFactory.propertyCounter()).to.equal(1);
 
@@ -195,7 +195,7 @@ describe("Token Factory", function () {
 
       await tokenFactory.addWhitelistedToken(token.address);
 
-      await tokenFactory.connect(propertyManager).createProperty(1000000, 1000000, 1000, 4, 10000000,  token.address, token.address, "token", "TKN", hestyAccessControlCtr.address)
+      await tokenFactory.connect(propertyManager).createProperty(1000000, 1000000, 1000, 4, 10000000,  token.address, token.address, "token", "TKN")
 
       expect(await tokenFactory.propertyCounter()).to.equal(1);
 
@@ -274,7 +274,7 @@ describe("Token Factory", function () {
 
       await tokenFactory.addWhitelistedToken(token.address);
 
-      await tokenFactory.connect(propertyManager).createProperty(1000000, 1000000, 1000, 4, 10000000,  token.address, token.address, "token", "TKN", hestyAccessControlCtr.address)
+      await tokenFactory.connect(propertyManager).createProperty(1000000, 1000000, 1000, 4, 10000000,  token.address, token.address, "token", "TKN")
 
       expect(await tokenFactory.propertyCounter()).to.equal(1);
 

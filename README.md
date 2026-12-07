@@ -121,8 +121,8 @@ To use PropertyFactory, you will need an Web3 wallet and some tokens to pay for 
 ## Usage
 
 1. Deploy the contract: `npx hardhat run scripts/deploy.js --network polygon-mumbai`
-2. Create a new property: `const tokenId = await tokenFactory.createProperty(amount, tokenPrice, threshold, payType, paymentToken, revenueToken, name,
-   symbol, admin)`
+2. Create a new property: `const tokenId = await tokenFactory.createProperty(amount, amountNoIncome, listingTokenFee, tokenPrice, threshold, paymentToken,
+   revenueToken, name, symbol)`
 3. Buy Property Tokens: `await tokenFactory.buyTokens(address buyer, propertyId, amount)`
 
 ##Faucets
