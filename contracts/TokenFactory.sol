@@ -44,14 +44,16 @@ Constants {
 
     /// @notice Payout order timestamps are set this far ahead. Monerium accepts an order whose
     ///         timestamp is at most 5 minutes old or in the future, so the order can be placed
-    ///         with Monerium until ~ORDER_TIME_OFFSET after the raise completes (a few minutes
-    ///         would make it expire almost at once). It also stays placeable again if Monerium
-    ///         rejects it, until then; reissuePayoutOrder only after it expired + the delay.
-    uint256 public constant ORDER_TIME_OFFSET   = 3 days;
+    ///         with Monerium until ~ORDER_TIME_OFFSET after it is approved.
+    uint256 public constant ORDER_TIME_OFFSET = 3 days;
 
-    /// @notice Minimum wait before a payout order can be replaced with a new one, giving
-    ///         Monerium time to execute (burn) the previous one
-    uint256 public constant ORDER_REISSUE_DELAY = 1 days;
+    /// @notice After Monerium rejects a payout, the developer has this long to give a new IBAN
+    ///         before Hesty can cancel the raise and refund the investors
+    uint256 public constant IBAN_FIX_WINDOW   = 5 days;
+
+    /// @notice If Monerium gives no final state (processed / rejected) this long after an order
+    ///         is approved, Hesty can cancel the raise and refund the investors
+    uint256 public constant PAYOUT_TIMEOUT    = 30 days;
 
     IHestyAccessControl public ctrHestyControl;     // Hesty Access Control Contract
     IIssuance           public ctrHestyIssuance;    // Hesty Tokens Issuance Logic
@@ -95,25 +97,37 @@ Constants {
         this contract and pays the developer by SEPA. Only the contract's own rules can
         approve an order.
 
-        At most ONE order per payment token is live (approved) at any time. A burn can't be
-        attributed to an order on-chain, only seen as the balance falling short of `totalHeld`;
-        with a single live order any shortfall can only come from that order, so settling,
-        reissuing and claiming can't be confused between properties. Other completed raises
-        wait in a first-in-first-out queue per token (amount reserved, no order approved yet);
-        once the live order is closed anyone can issue the next one with issueNextPayoutOrder().
-        The caller can't pick which order goes next, so nobody can jump the queue, and an
-        order Monerium doesn't execute can be sent to the back (requeuePayoutOrder) so it
-        doesn't block everyone else.
+        The raise stays locked until Monerium's final state, which a funds manager records
+        from Monerium's order.updated webhook (the contract can't see it):
+          - processed: confirmPayoutProcessed() closes the order and only then releases the
+            platform and owners fees to the treasury;
+          - rejected: confirmPayoutRejected(); the developer has IBAN_FIX_WINDOW to give a new
+            IBAN once (correctPayoutIban, same amount). Otherwise, or if the new IBAN is
+            rejected too, Hesty can cancel the raise (cancelFailedPayout) and every income
+            token holder is refunded in EURe (claimRefund);
+          - no final state within PAYOUT_TIMEOUT: Hesty can cancel the raise the same way.
+        No investor refund or cancellation is possible before one of those.
+
+        At most ONE order per payment token is live (approved or rejected-but-unresolved) at any
+        time. A burn can't be attributed to an order on-chain, only seen as the balance falling
+        short of `totalHeld`; with a single live order any shortfall (or EURe minted back after
+        a rejection) can only belong to that order, so it is always attributed to the right
+        property and nobody decides where it goes. Other completed raises wait in a
+        first-in-first-out queue per token (amount reserved, no order approved yet); once the
+        live order is closed anyone can issue the next one with issueNextPayoutOrder().
 
         Order states: queued   (amount > 0, hash == 0, !settled) - in payoutQueue[token]
-                      live     (hash != 0, !settled) - liveOrderOf[token] points to it
-                      closed   (settled) - skipped if still in the queue
+                      live     (hash != 0, !settled, rejectedAt == 0) - approved, liveOrderOf[token]
+                      rejected (hash != 0, !settled, rejectedAt > 0) - not approved, still holds the slot
+                      closed   (settled) - processed or cancelled
     */
     struct PayoutOrder {
-        uint256 amount;     // EURe (token units) reserved for the order, a whole number of cents
-        uint256 timestamp;  // Timestamp written in the order message
-        bytes32 hash;       // EIP-191 hash of the order message (approved while live, 0 while queued)
-        bool    settled;    // Closed: Monerium executed it (settlePayout) or the developer took it on-chain (claimPayoutOnChain)
+        uint256 amount;        // EURe (token units) in the order, a whole number of cents
+        uint256 timestamp;     // Timestamp written in the (last issued) order message
+        bytes32 hash;          // EIP-191 hash of the order message (approved while live, 0 while queued)
+        bool    settled;       // Closed: processed (confirmPayoutProcessed) or cancelled (cancelFailedPayout)
+        bool    ibanCorrected; // The developer already gave a new IBAN after a rejection (only once)
+        uint256 rejectedAt;    // When Monerium's rejection was recorded (0 = not rejected)
     }
 
     mapping(uint256 => string)       public ownerIban;          // Developer IBAN for Monerium payouts (empty = pay ownerExchAddr on-chain)
@@ -124,6 +138,8 @@ Constants {
     mapping(address => uint256)      public liveOrderOf;        // Payment token => property id + 1 of its live order (0 = none)
     mapping(address => uint256[])    public payoutQueue;        // Payment token => property ids waiting for an order, in order
     mapping(address => uint256)      public payoutQueueHead;    // Payment token => index of the next entry of payoutQueue to issue
+    mapping(uint256 => uint256)      public refundPool;         // EURe left to refund for a cancelled raise (cancelFailedPayout)
+    mapping(uint256 => uint256)      public refundTokens;       // Income tokens (whole) not refunded yet for a cancelled raise
 
     //Events
     event              InitializeFactory( address ctrHestyIssuance_);
@@ -148,12 +164,12 @@ Constants {
     event                   NewOwnerIban(uint256 indexed propertyId, string iban);
     event               MoneriumTokenSet(address indexed token, bool enabled);
     event      MoneriumLinkMessageApproved(bytes32 hash);
-    event       MoneriumLinkMessageRevoked(bytes32 hash);
     event              PayoutOrderQueued(uint256 indexed propertyId, uint256 amount);
     event              PayoutOrderIssued(uint256 indexed propertyId, bytes32 hash, uint256 amount, string message);
-    event             PayoutOrderRevoked(uint256 indexed propertyId, bytes32 hash);
+    event                 PayoutRejected(uint256 indexed propertyId, bytes32 hash);
     event                  PayoutSettled(uint256 indexed propertyId, bytes32 hash, uint256 amount);
-    event           PayoutClaimedOnChain(uint256 indexed propertyId, bytes32 hash, address receiver, uint256 amount);
+    event                PayoutCancelled(uint256 indexed propertyId, uint256 refundPool);
+    event                         Refund(address indexed user, uint256 indexed propertyId, uint256 tokens, uint256 amount);
     event           RemoveWhitelistToken(address token);
 
 
@@ -583,36 +599,30 @@ Constants {
         property[id].isCompleted = true;
 
         address token = address(p.paymentToken);
-        uint256 fees  = platformFee[id] + ownersPlatformFee[id];
         uint256 share = propertyOwnerShare[id];
-        platformFee[id]        = 0;
-        ownersPlatformFee[id]  = 0;
-        propertyOwnerShare[id] = 0;
 
-        SafeERC20.safeTransfer(p.paymentToken, treasury, fees);
-        totalHeld[token] -= fees;
+        // Monerium payout: whole cents only (Monerium can't redeem sub-cent amounts)
+        uint256 amount;
+        if(bytes(ownerIban[id]).length != 0){
+            uint256 centUnit = 10 ** (IERC20Metadata(token).decimals() - 2);
+            amount = share - share % centUnit;
+        }
 
-        if(bytes(ownerIban[id]).length == 0){
-            /// @dev No IBAN: send property owners their share on-chain
+        if(amount == 0){
+            /// @dev No IBAN: release fees and send property owners their share on-chain
+            _payFees(id, p);
+            propertyOwnerShare[id] = 0;
             totalHeld[token] -= share;
             SafeERC20.safeTransfer(p.paymentToken, p.ownerExchAddr, share);
         } else {
-            /// @dev Monerium payout: reserve whole cents and approve a redeem order for them,
-            ///      or queue it if another order of this token is live (see PayoutOrder).
-            ///      Sub-cent dust (if any) can't be redeemed, so it goes to ownerExchAddr.
-            uint256 centUnit = 10 ** (IERC20Metadata(token).decimals() - 2);
-            uint256 dust     = share % centUnit;
-            if(dust > 0){
-                totalHeld[token] -= dust;
-                SafeERC20.safeTransfer(p.paymentToken, p.ownerExchAddr, dust);
-            }
-            if(share > dust){
-                payoutOrders[id].amount = share - dust;
-                if(liveOrderOf[token] == 0 && payoutQueueHead[token] == payoutQueue[token].length){
-                    _issuePayoutOrder(id, token);   // nothing live, nobody waiting
-                } else {
-                    _enqueue(id, token);            // behind the live order and anyone waiting
-                }
+            /// @dev Monerium payout: everything stays here until Monerium's final state (see
+            ///      PayoutOrder). Approve the order, or queue it behind the live order / anyone waiting.
+            payoutOrders[id].amount = amount;
+            if(liveOrderOf[token] == 0 && payoutQueueHead[token] == payoutQueue[token].length){
+                _issuePayoutOrder(id, token);
+            } else {
+                payoutQueue[token].push(id);
+                emit PayoutOrderQueued(id, amount);
             }
         }
 
@@ -620,51 +630,170 @@ Constants {
     }
 
     /**
-        @dev    Replaces a payout order Monerium did not execute (e.g. rejected or expired)
-                with a new one carrying a fresh timestamp. Same amount and IBAN: this can't
-                redirect funds. The old order is revoked first, so at most one is ever live.
-                Guards against paying twice:
-                  - waits ORDER_REISSUE_DELAY after the previous order;
-                  - refuses if this contract holds less than it owes, i.e. some EURe was
-                    burned by an order not yet settled (settle it first).
+        @dev    Records that Monerium executed the payout order (final state `processed`, from
+                Monerium's order.updated webhook). Only possible if this contract's balance is at
+                least `amount` short of what it owes, which is what Monerium's burn leaves behind;
+                as only one order per token is live, the shortfall can only be its burn.
+                Closes the order and only now releases the raise: platform and owners fees go to
+                the treasury and the sub-cent dust to ownerExchAddr.
+                Also accepted for an order recorded as rejected (corrects a wrong report), still
+                only if its burn is detected.
         @param  id Property Id
     */
-    function reissuePayoutOrder(uint256 id) external onlyFundsManager nonReentrant{
+    function confirmPayoutProcessed(uint256 id) external onlyFundsManager nonReentrant{
+
+        PayoutOrder storage o = payoutOrders[id];
+        PropertyInfo storage p = property[id];
+        address token = address(p.paymentToken);
+
+        require(o.hash != bytes32(0) && !o.settled, "No live order");
+        require(IERC20(token).balanceOf(address(this)) + o.amount <= totalHeld[token], "Burn not detected");
+
+        approvedHashes[o.hash] = false;
+        liveOrderOf[token] = 0;
+        o.settled = true;
+        totalHeld[token] -= o.amount;
+
+        _payFees(id, p);
+        uint256 dust = propertyOwnerShare[id] - o.amount;
+        propertyOwnerShare[id] = 0;
+        if(dust > 0){
+            totalHeld[token] -= dust;
+            SafeERC20.safeTransfer(p.paymentToken, p.ownerExchAddr, dust);
+        }
+
+        emit PayoutSettled(id, o.hash, o.amount);
+    }
+
+    /**
+        @dev    Records that Monerium rejected the payout order (final state `rejected`, from
+                Monerium's order.updated webhook) and revokes its approval. The order keeps the
+                token's live slot, so EURe Monerium burned before rejecting and mints back is
+                still attributed to this property. Opens IBAN_FIX_WINDOW for the developer to
+                give a new IBAN (correctPayoutIban); after it, Hesty can cancel the raise and
+                refund the investors (cancelFailedPayout).
+        @param  id Property Id
+    */
+    function confirmPayoutRejected(uint256 id) external onlyFundsManager nonReentrant{
+
+        PayoutOrder storage o = payoutOrders[id];
+
+        require(o.hash != bytes32(0) && !o.settled && o.rejectedAt == 0, "No live order");
+
+        approvedHashes[o.hash] = false;
+        o.rejectedAt = block.timestamp;
+
+        emit PayoutRejected(id, o.hash);
+    }
+
+    /**
+        @dev    The developer (ownerExchAddr) gives a new IBAN for a rejected payout, within
+                IBAN_FIX_WINDOW of the rejection and only once. A new order for the same amount
+                is approved for the new IBAN. Refused while EURe burned for the rejected order
+                hasn't been minted back yet.
+        @param  id   Property Id
+        @param  iban New IBAN, uppercase without spaces
+    */
+    function correctPayoutIban(uint256 id, string calldata iban) external nonReentrant whenNotAllPaused{
 
         PayoutOrder storage o = payoutOrders[id];
         address token = address(property[id].paymentToken);
 
-        require(o.hash != bytes32(0) && !o.settled, "No live order");
-        require(block.timestamp >= o.timestamp + ORDER_REISSUE_DELAY, "Too early");
-        require(IERC20(token).balanceOf(address(this)) >= totalHeld[token], "Unsettled burn: settle first");
+        require(msg.sender == property[id].ownerExchAddr, "Not property owner");
+        require(o.rejectedAt != 0 && !o.settled && !o.ibanCorrected, "Not correctable");
+        require(block.timestamp <= o.rejectedAt + IBAN_FIX_WINDOW, "Window closed");
+        require(MoneriumOrder.isValidIban(iban), "Invalid IBAN");
+        require(IERC20(token).balanceOf(address(this)) >= totalHeld[token], "Unsettled burn");
+
+        ownerIban[id]   = iban;
+        o.ibanCorrected = true;
+        o.rejectedAt    = 0;
+        emit NewOwnerIban(id, iban);
 
         _issuePayoutOrder(id, token);
     }
 
     /**
-        @dev    Unblocks a token's payouts when its live order isn't executed by Monerium and
-                its developer doesn't claim it on-chain: revokes the order and sends it to the
-                back of the queue (amount stays reserved, same IBAN), freeing the live slot for
-                the next order. It gets a fresh order when its turn comes again.
-                Same guards as reissuePayoutOrder against paying twice:
-                  - waits ORDER_REISSUE_DELAY after the order timestamp (the order expired);
-                  - refuses if its EURe was burned but not settled yet (settle it instead).
+        @dev    Cancels a completed raise whose Monerium payout failed, and opens refunds for the
+                property token holders (claimRefund). Only Hesty (admin), and only when:
+                  - the payout was rejected and the developer didn't correct the IBAN within
+                    IBAN_FIX_WINDOW, or the corrected IBAN was rejected too; or
+                  - Monerium gave no final state PAYOUT_TIMEOUT after the order was issued;
+                and no EURe of it is burned (a burn means it is being paid: confirm it instead).
+                Everything investors paid for the raise is still here (fees are only released on
+                `processed`). Off-chain allocations (adminBuyTokens) brought no EURe, so the
+                caller deposits their share in the same transaction: every income token is then
+                refunded the same amount, whoever holds it.
         @param  id Property Id
     */
-    function requeuePayoutOrder(uint256 id) external onlyFundsManager nonReentrant{
+    function cancelFailedPayout(uint256 id) external onlyAdmin nonReentrant{
 
-        PayoutOrder storage o = payoutOrders[id];
-        address token = address(property[id].paymentToken);
+        PayoutOrder  storage o = payoutOrders[id];
+        PropertyInfo storage p = property[id];
+        address token = address(p.paymentToken);
 
         require(o.hash != bytes32(0) && !o.settled, "No live order");
-        require(block.timestamp >= o.timestamp + ORDER_REISSUE_DELAY, "Too early");
-        require(IERC20(token).balanceOf(address(this)) >= totalHeld[token], "Unsettled burn: settle first");
+        require(
+            o.rejectedAt != 0
+                ? (o.ibanCorrected || block.timestamp > o.rejectedAt + IBAN_FIX_WINDOW)
+                : block.timestamp >= o.timestamp - ORDER_TIME_OFFSET + PAYOUT_TIMEOUT,
+            "Not cancellable"
+        );
+        require(IERC20(token).balanceOf(address(this)) >= totalHeld[token], "Unsettled burn");
 
-        _closeLiveOrder(id, token);
-        emit PayoutOrderRevoked(id, o.hash);
-        o.hash      = bytes32(0);
-        o.timestamp = 0;
-        _enqueue(id, token);
+        approvedHashes[o.hash] = false;
+        liveOrderOf[token] = 0;
+        o.settled = true;
+        deadProperty[id] = true;
+
+        uint256 paid = propertyOwnerShare[id] + platformFee[id] + ownersPlatformFee[id];
+        propertyOwnerShare[id] = 0;
+        platformFee[id]        = 0;
+        ownersPlatformFee[id]  = 0;
+
+        // Top-up for off-chain allocations, at the same value per token (rounded up)
+        uint256 onChainTokens = fundsRaised[id] / p.price;
+        uint256 topUp = (paid * (p.raised - onChainTokens) + onChainTokens - 1) / onChainTokens;
+        if(topUp > 0){
+            SafeERC20.safeTransferFrom(p.paymentToken, msg.sender, address(this), topUp);
+            totalHeld[token] += topUp;
+        }
+
+        refundPool[id]   = paid + topUp;
+        refundTokens[id] = p.raised;
+
+        emit PayoutCancelled(id, paid + topUp);
+    }
+
+    /**
+        @dev    Refund after cancelFailedPayout: the caller is paid its share of the refund pool
+                for its unclaimed token rights plus `tokens` income tokens it returns to this
+                contract (whole tokens). No-income ("Common") tokens carry no refund.
+                Returning tokens needs this contract to be KYC approved (PropertyToken rule).
+        @param  id     Property Id
+        @param  tokens Income tokens (whole) to return
+    */
+    function claimRefund(uint256 id, uint256 tokens) external nonReentrant whenNotAllPaused{
+
+        PropertyInfo storage p = property[id];
+
+        uint256 n = rightForTokens[msg.sender][id] + tokens;
+        require(refundTokens[id] > 0 && n > 0, "Nothing to refund");
+
+        rightForTokens[msg.sender][id]         = 0;
+        rightForTokensNoIncome[msg.sender][id] = 0;
+        if(tokens > 0){
+            SafeERC20.safeTransferFrom(IERC20(p.asset), msg.sender, address(this), tokens * 1 ether);
+        }
+
+        uint256 amount = refundPool[id] * n / refundTokens[id];
+        refundPool[id]   -= amount;
+        refundTokens[id] -= n;
+        totalHeld[address(p.paymentToken)] -= amount;
+
+        SafeERC20.safeTransfer(p.paymentToken, msg.sender, amount);
+
+        emit Refund(msg.sender, id, n, amount);
     }
 
     /**
@@ -672,7 +801,6 @@ Constants {
                 token is live (see PayoutOrder). Permissionless: amounts and IBANs were fixed
                 at completeRaise and the queue order is fixed too, so the caller only decides
                 when, never what, to whom, or who goes first.
-                Entries closed while waiting (claimed on-chain) are skipped.
         @param  token Payment token (EURe)
     */
     function issueNextPayoutOrder(address token) external nonReentrant whenNotAllPaused{
@@ -681,83 +809,24 @@ Constants {
 
         uint256[] storage queue = payoutQueue[token];
         uint256 head = payoutQueueHead[token];
-        while(head < queue.length && payoutOrders[queue[head]].settled){
-            head++;
-        }
         require(head < queue.length, "Queue empty");
 
-        uint256 id = queue[head];
         payoutQueueHead[token] = head + 1;
-        _issuePayoutOrder(id, token);
+        _issuePayoutOrder(queue[head], token);
     }
 
-    /// @dev Number of entries still in `token`'s payout queue (may include orders claimed while waiting)
+    /// @dev Number of properties waiting in `token`'s payout queue
     function payoutQueueLength(address token) external view returns(uint256){
         return payoutQueue[token].length - payoutQueueHead[token];
     }
 
-    function _enqueue(uint256 id, address token) internal{
-        payoutQueue[token].push(id);
-        emit PayoutOrderQueued(id, payoutOrders[id].amount);
-    }
-
-    /**
-        @dev    Escape hatch for a payout Monerium can't execute (IBAN rejected, account closed,
-                token no longer redeemable...): the developer cancels the order and receives
-                the reserved EURe on-chain at ownerExchAddr instead.
-                Only the developer (current ownerExchAddr) can call it - Hesty can't redirect it,
-                and the receiver address is locked after completion.
-                - Queued order: never approved, so Monerium can't execute it: claimable at once.
-                - Live order: same guards as reissuePayoutOrder against paying twice:
-                    waits ORDER_REISSUE_DELAY after the order timestamp (the order expired),
-                    and refuses if its EURe was burned but not settled yet.
-        @param  id Property Id
-    */
-    function claimPayoutOnChain(uint256 id) external nonReentrant whenNotAllPaused{
-
-        PropertyInfo storage p = property[id];
-        PayoutOrder  storage o = payoutOrders[id];
-        address token = address(p.paymentToken);
-
-        require(msg.sender == p.ownerExchAddr, "Not property owner");
-        require(o.amount > 0 && !o.settled, "No open order");
-
-        if(o.hash != bytes32(0)){
-            require(block.timestamp >= o.timestamp + ORDER_REISSUE_DELAY, "Too early");
-            require(IERC20(token).balanceOf(address(this)) >= totalHeld[token], "Unsettled burn: settle first");
-            _closeLiveOrder(id, token);
-            emit PayoutOrderRevoked(id, o.hash);
-        }
-
-        o.settled = true;
-        totalHeld[token] -= o.amount;
-
-        SafeERC20.safeTransfer(p.paymentToken, p.ownerExchAddr, o.amount);
-
-        emit PayoutClaimedOnChain(id, o.hash, p.ownerExchAddr, o.amount);
-    }
-
-    /**
-        @dev    Marks the live payout order as executed after Monerium burned its EURe (confirm
-                the order status through Monerium's API first). Only possible if this contract's
-                balance is at least `amount` short of what it owes, which is what a burn leaves
-                behind; as only one order per token is live, the shortfall can only be its burn.
-                Revokes the order and frees the reservation.
-        @param  id Property Id
-    */
-    function settlePayout(uint256 id) external onlyFundsManager nonReentrant{
-
-        PayoutOrder storage o = payoutOrders[id];
-        address token = address(property[id].paymentToken);
-
-        require(o.hash != bytes32(0) && !o.settled, "No live order");
-        require(IERC20(token).balanceOf(address(this)) + o.amount <= totalHeld[token], "Burn not detected");
-
-        _closeLiveOrder(id, token);
-        o.settled = true;
-        totalHeld[token] -= o.amount;
-
-        emit PayoutSettled(id, o.hash, o.amount);
+    /// @dev Sends the raise's platform and owners fees to the treasury
+    function _payFees(uint256 id, PropertyInfo storage p) internal{
+        uint256 fees = platformFee[id] + ownersPlatformFee[id];
+        platformFee[id]       = 0;
+        ownersPlatformFee[id] = 0;
+        totalHeld[address(p.paymentToken)] -= fees;
+        SafeERC20.safeTransfer(p.paymentToken, treasury, fees);
     }
 
     /// @dev Approves a (new) order message for property `id` and makes it the live order of `token`
@@ -767,14 +836,12 @@ Constants {
         uint256 live = liveOrderOf[token];
         require(live == 0 || live == id + 1, "Another order is live");
 
-        if(o.hash != bytes32(0)){
-            approvedHashes[o.hash] = false;
-            emit PayoutOrderRevoked(id, o.hash);
-        }
-
-        // Rounded down to the minute (the message has no seconds), then moved ahead
+        // Rounded down to the minute (the message has no seconds), then moved ahead.
+        // Always later than this property's previous order, so the message (Monerium's
+        // idempotency key) is never a repeat of an order Monerium already saw.
         uint256 centUnit = 10 ** (IERC20Metadata(token).decimals() - 2);
         uint256 ts = (block.timestamp / 1 minutes) * 1 minutes + ORDER_TIME_OFFSET;
+        if(ts <= o.timestamp) ts = o.timestamp + 1 minutes;
         string memory message = MoneriumOrder.redeemMessage(o.amount / centUnit, ownerIban[id], ts);
         bytes32 hash = MoneriumOrder.messageHash(message);
 
@@ -786,12 +853,6 @@ Constants {
         liveOrderOf[token]   = id + 1;
 
         emit PayoutOrderIssued(id, hash, o.amount, message);
-    }
-
-    /// @dev Revokes the live order of property `id` and frees the token's live slot
-    function _closeLiveOrder(uint256 id, address token) internal{
-        approvedHashes[payoutOrders[id].hash] = false;
-        liveOrderOf[token] = 0;
     }
 
     /**
@@ -1008,24 +1069,14 @@ Constants {
                 Monerium profile (submit "0x" as the signature to Monerium's API).
                 Linking alone can't move funds: payouts still need an order approved by
                 completeRaise().
+                The approval is permanent: Monerium drops the link if it is withdrawn, so there
+                is no way to revoke it, and pausing the contracts doesn't affect it
+                (isValidSignature has no pause check).
     */
     function approveMoneriumLink() external onlyAdmin{
         bytes32 hash = MoneriumOrder.messageHash(MoneriumOrder.LINK_MESSAGE);
         approvedHashes[hash] = true;
         emit MoneriumLinkMessageApproved(hash);
-    }
-
-    /**
-        @dev    Withdraws approval of Monerium's link message. The message is generic (no
-                profile id or nonce), so while approved anyone could link this contract to
-                their own Monerium profile: revoke it as soon as Hesty's link is done.
-                Monerium checks the link signature when linking; confirm with Monerium that an
-                existing link stays valid after the approval is revoked.
-    */
-    function revokeMoneriumLink() external onlyAdmin{
-        bytes32 hash = MoneriumOrder.messageHash(MoneriumOrder.LINK_MESSAGE);
-        approvedHashes[hash] = false;
-        emit MoneriumLinkMessageRevoked(hash);
     }
 
     /**

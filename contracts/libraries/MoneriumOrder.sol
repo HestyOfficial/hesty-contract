@@ -17,8 +17,8 @@ import "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 
             Reference: https://docs.monerium.com/whitelabel#eip-1271
 
-    @dev    The hash passed by Monerium to `isValidSignature` is assumed to be the EIP-191
-            personal-sign hash of the message. CONFIRM WITH MONERIUM before production.
+    @dev    The hash Monerium passes to `isValidSignature` is the EIP-191 personal-sign hash
+            of the message (confirmed by Monerium).
 */
 library MoneriumOrder {
 
